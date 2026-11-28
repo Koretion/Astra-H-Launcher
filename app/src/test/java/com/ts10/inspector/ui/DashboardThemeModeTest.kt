@@ -6,13 +6,11 @@ import org.junit.Test
 
 class DashboardThemeModeTest {
     @Test fun `android dark mode always wins`() =
-        assertTrue(automaticDashboardDark(systemDark = true, hourOfDay = 12))
+        assertTrue(automaticDashboardDark(systemDark = true))
 
-    @Test fun `night fallback covers delayed TS10 mode`() {
-        assertTrue(automaticDashboardDark(systemDark = false, hourOfDay = 18))
-        assertTrue(automaticDashboardDark(systemDark = false, hourOfDay = 6))
-    }
+    @Test fun `CAN exterior lights switch to dark before android does`() =
+        assertTrue(automaticDashboardDark(systemDark = false, exteriorLightsOn = true))
 
-    @Test fun `day stays light when android is light`() =
-        assertFalse(automaticDashboardDark(systemDark = false, hourOfDay = 12))
+    @Test fun `stays light with android light and lights off`() =
+        assertFalse(automaticDashboardDark(systemDark = false, exteriorLightsOn = false))
 }

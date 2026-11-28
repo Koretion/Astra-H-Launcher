@@ -23,9 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -48,12 +46,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-internal fun TripsSection(layout: LauncherLayout, width: Float, height: Float, onConfigure: () -> Unit) {
+internal fun TripsSection(
+    layout: LauncherLayout,
+    width: Float,
+    height: Float,
+    selectedTripId: Long?,
+    onSelectTrip: (Long?) -> Unit,
+    onConfigure: () -> Unit,
+) {
     val context = LocalContext.current
     val profilePreferences = remember(context) { DriverProfilePreferences.get(context) }
     val profiles by profilePreferences.state.collectAsStateWithLifecycle()
     val historyLimit = profiles.activeProfile.tripHistoryLimit
-    var selected by remember { mutableStateOf<VehicleTripSummary?>(null) }
     val tracking by VehicleTripTracker.state.collectAsStateWithLifecycle()
     val trips = remember(historyLimit, tracking.databasePoints, tracking.activeSession) {
         runCatching { VehicleTripTracker.recentTrips(context, historyLimit) }.getOrDefault(emptyList())
@@ -66,13 +70,14 @@ internal fun TripsSection(layout: LauncherLayout, width: Float, height: Float, o
             }
         }
         item { ActionRow(stringResource(R.string.trips_configure), stringResource(R.string.trips_configure_hint), layout, true, onConfigure) }
+        val selected = trips.firstOrNull { it.id == selectedTripId }
         selected?.let { trip ->
-            item { TripDetail(trip, layout, width) { selected = null } }
+            item { TripDetail(trip, layout, width) { onSelectTrip(null) } }
         } ?: run {
             if (trips.isEmpty()) {
                 item { EmptyState(stringResource(R.string.trips_empty), stringResource(R.string.trips_empty_hint), layout) }
             } else {
-                items(trips.size) { index -> TripRow(trips[index], layout, width) { selected = trips[index] } }
+                items(trips.size) { index -> TripRow(trips[index], layout, width) { onSelectTrip(trips[index].id) } }
             }
         }
     }
@@ -122,7 +127,13 @@ private fun TripDetail(trip: VehicleTripSummary, layout: LauncherLayout, width: 
     val colors = LocalDashboardColors.current
     val formats = rememberDisplayFormats()
     SettingsCard(layout, width) {
-        Text(stringResource(R.string.trips_back), color = Color(0xFF2E9D50), fontSize = layout.sp(8), fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onBack))
+        Text(
+            stringResource(R.string.trips_back),
+            color = Color(0xFF2E9D50),
+            fontSize = layout.sp(10),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.clickable(onClick = onBack).padding(vertical = layout.dp(6)),
+        )
         Text(formatTripDate(trip.startUtc, formats), color = colors.primary, fontSize = layout.sp(14), fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = layout.dp(5)))
         Text(stringResource(R.string.trips_driver, tripDriverName(trip)), color = colors.muted, fontSize = layout.sp(8), modifier = Modifier.padding(bottom = layout.dp(5)))
         RoutePreview(trip.route, layout, width - 24f)

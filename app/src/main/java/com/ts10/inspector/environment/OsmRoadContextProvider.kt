@@ -61,6 +61,8 @@ internal data class OsmRoadContext(
     val headingDifferenceDegrees: Double?,
     val curvature: Float,
     val tags: Map<String, String>,
+    /** Próxima señal de OSM por delante (rotonda, STOP, semáforo...), si hay alguna cerca. */
+    val upcoming: UpcomingRoadFeature? = null,
 )
 
 internal data class OsmRoadContextState(
@@ -72,6 +74,8 @@ internal data class OsmRoadContextState(
     val lastQueryElapsedMs: Long? = null,
     val lastSuccessElapsedMs: Long? = null,
     val lastSource: String? = null,
+    /** País ISO 3166-1 de la última consulta (decide si se avisa de radares). */
+    val countryCode: String? = null,
 )
 
 internal data class OsmCoordinate(val latitude: Double, val longitude: Double)
@@ -110,7 +114,9 @@ internal object OsmRoadContextProvider {
     private const val KEY_LONGITUDE = "longitude"
     private const val KEY_SAVED_AT = "saved_at"
     private const val KEY_CACHE_SCHEMA = "schema"
-    private const val CACHE_SCHEMA = 3
+    private const val KEY_COUNTRY = "country"
+    // 4: la respuesta incluye los nodos con señal. 5: y el país.
+    private const val CACHE_SCHEMA = 5
     private const val OSM_FALLBACK_RADIUS_METERS = 120
     private const val MAX_RESPONSE_CHARS = 8 * 1024 * 1024
 
@@ -121,6 +127,8 @@ internal object OsmRoadContextProvider {
     private var applicationContext: Context? = null
     private var onRoadChanged: ((OsmRoadContext?) -> Unit)? = null
     private var cachedWays: List<OsmRoadWay> = emptyList()
+    private var cachedNodes: List<OsmRoadNode> = emptyList()
+    private var countryCode: String? = null
     private var cacheCenter: Location? = null
     private var lastQueryElapsedMs = -MIN_QUERY_INTERVAL_MS
     private var queryJob: Job? = null
@@ -133,6 +141,8 @@ internal object OsmRoadContextProvider {
 
     private data class RoadEnvelope(
         val ways: List<OsmRoadWay>,
+        val nodes: List<OsmRoadNode>,
+        val countryCode: String?,
         val cacheJson: String,
         val source: String,
         val overpassError: UiText? = null,
@@ -170,6 +180,7 @@ internal object OsmRoadContextProvider {
             bearingDegrees = snapshot.bearing.takeIf { snapshot.hasBearing() && snapshot.speed >= 2f },
             previousWayId = lastMatchedWayId,
             maxDistanceMeters = MAX_MATCH_DISTANCE_METERS,
+            nodes = cachedNodes,
         )
         val moved = cacheCenter?.distanceTo(snapshot) ?: Float.MAX_VALUE
         publishMatch(match, now)
@@ -208,11 +219,17 @@ internal object OsmRoadContextProvider {
             val envelope = requestWays(location.latitude, location.longitude)
             val ways = envelope.ways
             if (ways.isEmpty()) fail(R.string.osm_no_ways)
+            synchronized(this) {
+                // El respaldo de la API de OSM no trae país: se mantiene el último conocido.
+                envelope.countryCode?.let { countryCode = it }
+            }
             persistCache(envelope.cacheJson, location)
             synchronized(this) {
                 cachedWays = ways
+                cachedNodes = envelope.nodes.forCountry(countryCode)
                 cacheCenter = Location(location)
                 mutableState.value = mutableState.value.copy(
+                    countryCode = countryCode,
                     cachedWays = ways.size,
                     queryInProgress = false,
                     lastSuccessElapsedMs = SystemClock.elapsedRealtime(),
@@ -231,7 +248,7 @@ internal object OsmRoadContextProvider {
                 publishMatch(matchOsmRoad(
                     ways, latest.latitude, latest.longitude,
                     latest.bearing.takeIf { latest.hasBearing() && latest.speed >= 2f },
-                    lastMatchedWayId, MAX_MATCH_DISTANCE_METERS,
+                    lastMatchedWayId, MAX_MATCH_DISTANCE_METERS, cachedNodes,
                 ), now)
             }
         }.onFailure { error ->
@@ -267,7 +284,8 @@ internal object OsmRoadContextProvider {
         val relevantChange = previous?.wayId != road?.wayId ||
             previous?.maxSpeedKmh != road?.maxSpeedKmh ||
             previous?.lanesInTravelDirection != road?.lanesInTravelDirection ||
-            previous?.isRoundabout != road?.isRoundabout
+            previous?.isRoundabout != road?.isRoundabout ||
+            previous?.upcoming?.kind != road?.upcoming?.kind
         if (relevantChange) onRoadChanged?.invoke(road)
     }
 
@@ -285,13 +303,20 @@ internal object OsmRoadContextProvider {
         val overpass = runCatching { requestWaysFrom(OVERPASS_URLS[index], body) }
         overpass.getOrNull()?.let { response ->
             val ways = parseOsmRoadResponse(response)
-            if (ways.isNotEmpty()) return RoadEnvelope(ways, response, "Overpass")
+            if (ways.isNotEmpty()) {
+                val country = runCatching { parseOsmCountryCode(response) }.getOrNull()
+                return RoadEnvelope(ways, parseOsmRoadNodes(response), country, response, "Overpass")
+            }
         }
         val overpassError = overpass.exceptionOrNull()?.uiText() ?: UiText.of(R.string.osm_no_ways_response)
-        val ways = requestWaysFromOsmMapApi(latitude, longitude, OSM_FALLBACK_RADIUS_METERS)
+        val xml = requestOsmMapApi(latitude, longitude, OSM_FALLBACK_RADIUS_METERS)
+        val ways = parseOsmMapResponse(xml)
+        val nodes = parseOsmMapNodes(xml)
         return RoadEnvelope(
             ways = ways,
-            cacheJson = serializeOsmRoadWays(ways),
+            nodes = nodes,
+            countryCode = null,
+            cacheJson = serializeOsmRoadWays(ways, nodes),
             source = "OSM API fallback",
             overpassError = UiText.of(R.string.osm_overpass_fallback, overpassError),
         )
@@ -321,11 +346,11 @@ internal object OsmRoadContextProvider {
         }
     }
 
-    private fun requestWaysFromOsmMapApi(
+    private fun requestOsmMapApi(
         latitude: Double,
         longitude: Double,
         radiusMeters: Int,
-    ): List<OsmRoadWay> {
+    ): String {
         val latitudeDelta = radiusMeters / 111_320.0
         val longitudeDelta = radiusMeters / (111_320.0 * cos(Math.toRadians(latitude)).coerceAtLeast(0.2))
         val bbox = listOf(
@@ -347,7 +372,7 @@ internal object OsmRoadContextProvider {
         return try {
             val code = connection.responseCode
             if (code !in 200..299) fail(R.string.osm_http_error, "OSM API", code)
-            parseOsmMapResponse(connection.inputStream.readUtf8Bounded(MAX_RESPONSE_CHARS))
+            connection.inputStream.readUtf8Bounded(MAX_RESPONSE_CHARS)
         } finally {
             connection.disconnect()
         }
@@ -373,6 +398,7 @@ internal object OsmRoadContextProvider {
             .putLong(KEY_LONGITUDE, location.longitude.toRawBits())
             .putLong(KEY_SAVED_AT, System.currentTimeMillis())
             .putInt(KEY_CACHE_SCHEMA, CACHE_SCHEMA)
+            .putString(KEY_COUNTRY, countryCode)
             .apply()
     }
 
@@ -386,16 +412,20 @@ internal object OsmRoadContextProvider {
         val json = runCatching { cacheFile(context).readText(Charsets.UTF_8) }.getOrNull() ?: return
         val ways = runCatching { parseOsmRoadResponse(json) }.getOrDefault(emptyList())
         if (ways.isEmpty()) return
+        val nodes = runCatching { parseOsmRoadNodes(json) }.getOrDefault(emptyList())
+        val country = preferences.getString(KEY_COUNTRY, null)
         synchronized(this) {
             // Una consulta en vivo terminada mientras se leia la cache tiene prioridad.
             if (cachedWays.isNotEmpty()) return
             cachedWays = ways
+            countryCode = country
+            cachedNodes = nodes.forCountry(country)
             cacheCenter = Location("osm-cache").apply {
                 latitude = Double.fromBits(preferences.getLong(KEY_LATITUDE, 0L))
                 longitude = Double.fromBits(preferences.getLong(KEY_LONGITUDE, 0L))
             }
             mutableState.value = OsmRoadContextState(status = UiText.of(R.string.osm_cache_ready))
-                .copy(cachedWays = ways.size, lastSource = "Cache local")
+                .copy(cachedWays = ways.size, lastSource = "Cache local", countryCode = country)
         }
     }
 }
@@ -422,6 +452,16 @@ internal fun buildOsmRoadQuery(
     way(around:$roadContextRadiusMeters,${formatCoordinate(latitude)},${formatCoordinate(longitude)})
       ["highway"]["highway"!~"^(footway|path|cycleway|pedestrian|steps|bridleway|corridor|platform)$"];
     out tags geom;
+    (
+      node(around:$roadContextRadiusMeters,${formatCoordinate(latitude)},${formatCoordinate(longitude)})
+        ["highway"~"^(traffic_signals|stop|give_way|crossing|mini_roundabout|speed_camera)$"];
+      node(around:$roadContextRadiusMeters,${formatCoordinate(latitude)},${formatCoordinate(longitude)})["railway"="level_crossing"];
+      node(around:$roadContextRadiusMeters,${formatCoordinate(latitude)},${formatCoordinate(longitude)})["traffic_calming"];
+    );
+    out body;
+    is_in(${formatCoordinate(latitude)},${formatCoordinate(longitude)})->.here;
+    area.here["admin_level"="2"]["ISO3166-1"];
+    out tags;
 """.trimIndent()
 
 internal fun parseOsmRoadResponse(json: String): List<OsmRoadWay> {
@@ -513,8 +553,16 @@ internal fun parseOsmMapResponse(xml: String): List<OsmRoadWay> {
 }
 
 /** Stores fallback data in the same bounded JSON shape already understood by the cache. */
-internal fun serializeOsmRoadWays(ways: List<OsmRoadWay>): String = JSONObject()
+internal fun serializeOsmRoadWays(ways: List<OsmRoadWay>, nodes: List<OsmRoadNode> = emptyList()): String = JSONObject()
     .put("elements", JSONArray().apply {
+        nodes.forEach { node ->
+            put(JSONObject()
+                .put("type", "node")
+                .put("id", node.id)
+                .put("lat", node.coordinate.latitude)
+                .put("lon", node.coordinate.longitude)
+                .put("tags", JSONObject(node.tags)))
+        }
         ways.forEach { way ->
             put(JSONObject()
                 .put("type", "way")
@@ -536,6 +584,7 @@ internal fun matchOsmRoad(
     bearingDegrees: Float?,
     previousWayId: Long?,
     maxDistanceMeters: Double,
+    nodes: List<OsmRoadNode> = emptyList(),
 ): OsmRoadContext? {
     data class Candidate(
         val way: OsmRoadWay,
@@ -625,6 +674,12 @@ internal fun matchOsmRoad(
         headingDifferenceDegrees = selected.headingDifference,
         segmentIndex = selected.segmentIndex,
     ).let {
+        val actualForward = selected.forward && effectiveOneway(selected.way.tags) >= 0
+        val upcoming = findUpcomingRoadFeature(
+            ways, nodes, selected.way, selected.segmentIndex, actualForward, latitude, longitude,
+        )?.takeIf { feature -> feature.distanceMeters <= roadFeatureNoticeMeters(feature.kind) }
+        it.copy(upcoming = upcoming)
+    }.let {
         when {
             ambiguous -> it.copy(maxSpeedKmh = null)
             it.maxSpeedKmh == null && inheritedSpeed != null -> it.copy(maxSpeedKmh = inheritedSpeed)
@@ -633,7 +688,7 @@ internal fun matchOsmRoad(
     }
 }
 
-private fun samePhysicalRoad(first: Map<String, String>, second: Map<String, String>): Boolean {
+internal fun samePhysicalRoad(first: Map<String, String>, second: Map<String, String>): Boolean {
     val firstRef = first["ref"]?.trim()?.takeIf(String::isNotEmpty)
     val secondRef = second["ref"]?.trim()?.takeIf(String::isNotEmpty)
     if (firstRef != null && secondRef != null) return firstRef.equals(secondRef, ignoreCase = true)
@@ -657,7 +712,7 @@ private fun waysTouch(first: List<OsmCoordinate>, second: List<OsmCoordinate>): 
     return ends.any { a -> others.any { b -> approximateMeters(a, b) <= TOUCH_METERS } }
 }
 
-private fun approximateMeters(a: OsmCoordinate, b: OsmCoordinate): Double {
+internal fun approximateMeters(a: OsmCoordinate, b: OsmCoordinate): Double {
     val latitudeScale = 111_320.0
     val longitudeScale = latitudeScale * cos(Math.toRadians((a.latitude + b.latitude) / 2.0))
     return hypot((a.longitude - b.longitude) * longitudeScale, (a.latitude - b.latitude) * latitudeScale)
@@ -875,7 +930,7 @@ private fun parseOneway(value: String?): Int = when (value?.lowercase(Locale.ROO
     else -> 0
 }
 
-private fun effectiveOneway(tags: Map<String, String>): Int {
+internal fun effectiveOneway(tags: Map<String, String>): Int {
     val explicit = parseOneway(tags["oneway"])
     if (explicit != 0 || tags.containsKey("oneway")) return explicit
     return if (tags["junction"] in setOf("roundabout", "circular")) 1 else 0

@@ -55,6 +55,8 @@ internal class TrackingDatabase(context: Context) :
                 max_speed_kmh REAL NOT NULL DEFAULT 0,
                 driver_profile_id TEXT,
                 driver_profile_name TEXT,
+                fuel_used_l REAL NOT NULL DEFAULT 0,
+                fuel_distance_km REAL NOT NULL DEFAULT 0,
                 close_uploaded INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
@@ -104,6 +106,10 @@ internal class TrackingDatabase(context: Context) :
             db.execSQL("ALTER TABLE sessions ADD COLUMN driver_profile_id TEXT")
             db.execSQL("ALTER TABLE sessions ADD COLUMN driver_profile_name TEXT")
         }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE sessions ADD COLUMN fuel_used_l REAL NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE sessions ADD COLUMN fuel_distance_km REAL NOT NULL DEFAULT 0")
+        }
     }
 
     fun activeSession(): TrackingSession? = readableDatabase.rawQuery(
@@ -128,7 +134,17 @@ internal class TrackingDatabase(context: Context) :
         return sessionById(id) ?: error("No se pudo crear la sesion $key")
     }
 
-    fun insertPoint(session: TrackingSession, point: StoredPoint, movementMeters: Double) {
+    /**
+     * [fuelLiters] es el combustible integrado desde el punto anterior y [fuelCoverage] la
+     * fraccion de ese intervalo con caudal conocido: solo esa parte del tramo cuenta para L/100.
+     */
+    fun insertPoint(
+        session: TrackingSession,
+        point: StoredPoint,
+        movementMeters: Double,
+        fuelLiters: Double = 0.0,
+        fuelCoverage: Double = 0.0,
+    ) {
         val sequence = session.pointCount + 1
         val db = writableDatabase
         db.beginTransaction()
@@ -158,10 +174,18 @@ internal class TrackingDatabase(context: Context) :
                 UPDATE sessions
                 SET point_count = point_count + 1,
                     distance_km = distance_km + ?,
-                    max_speed_kmh = MAX(max_speed_kmh, ?)
+                    max_speed_kmh = MAX(max_speed_kmh, ?),
+                    fuel_used_l = fuel_used_l + ?,
+                    fuel_distance_km = fuel_distance_km + ?
                 WHERE id = ?
                 """.trimIndent(),
-                arrayOf(movementMeters / 1_000.0, point.speedKmh, session.id),
+                arrayOf(
+                    movementMeters / 1_000.0,
+                    point.speedKmh,
+                    fuelLiters,
+                    movementMeters / 1_000.0 * fuelCoverage.coerceIn(0.0, 1.0),
+                    session.id,
+                ),
             )
             db.setTransactionSuccessful()
         } finally {
@@ -273,7 +297,7 @@ internal class TrackingDatabase(context: Context) :
     fun recentTrips(limit: Int): List<VehicleTripSummary> = readableDatabase.rawQuery(
         """
         SELECT s.id, s.start_utc, s.end_utc, s.distance_km, s.max_speed_kmh,
-               s.driver_profile_id, s.driver_profile_name,
+               s.driver_profile_id, s.driver_profile_name, s.fuel_used_l, s.fuel_distance_km,
                COALESCE(AVG(CASE WHEN p.speed_kmh >= 3 THEN p.speed_kmh END), 0) AS average_speed
         FROM sessions s
         LEFT JOIN points p ON p.session_id = s.id
@@ -296,9 +320,11 @@ internal class TrackingDatabase(context: Context) :
                         maxSpeedKmh = cursor.getFloat(4),
                         driverProfileId = cursor.takeUnless { it.isNull(5) }?.getString(5),
                         driverProfileName = cursor.takeUnless { it.isNull(6) }?.getString(6).orEmpty(),
-                        averageSpeedKmh = cursor.getFloat(7),
-                        // Reserved until a trustworthy CAN/OBD fuel integral is persisted.
-                        consumptionLitersPer100Km = null,
+                        averageSpeedKmh = cursor.getFloat(9),
+                        consumptionLitersPer100Km = tripConsumptionLitersPer100Km(
+                            fuelLiters = cursor.getDouble(7),
+                            fuelDistanceKm = cursor.getDouble(8),
+                        ),
                         route = routeForSession(sessionId),
                     ),
                 )
@@ -398,8 +424,16 @@ internal class TrackingDatabase(context: Context) :
     private companion object {
         const val MAX_ROUTE_PREVIEW_POINTS = 160
         const val DATABASE_NAME = "vehicle_tracking.db"
-        const val DATABASE_VERSION = 4
+        const val DATABASE_VERSION = 5
         const val STATUS_OPEN = "open"
         const val STATUS_CLOSED = "closed"
     }
+}
+
+private const val MIN_TRIP_CONSUMPTION_DISTANCE_KM = 0.5
+
+/** L/100 km del tramo con caudal conocido; null si no hay distancia suficiente para fiarse. */
+internal fun tripConsumptionLitersPer100Km(fuelLiters: Double, fuelDistanceKm: Double): Float? {
+    if (fuelDistanceKm < MIN_TRIP_CONSUMPTION_DISTANCE_KM || fuelLiters <= 0.0) return null
+    return (fuelLiters * 100.0 / fuelDistanceKm).toFloat().takeIf { it.isFinite() && it in 0f..99.9f }
 }

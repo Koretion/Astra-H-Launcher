@@ -108,6 +108,13 @@
     <string name="profile_applies_hint">Theme, language, car colour and zoom are applied. The linked phone is identified by its Bluetooth address; forced reconnection depends on the QF system.</string>
     <string name="road_steering_angle">Steering angle</string>
     <string name="road_roundabout">Roundabout</string>
+    <string name="road_sign_stop">Stop sign ahead</string>
+    <string name="road_sign_give_way">Give way ahead</string>
+    <string name="road_sign_traffic_signals">Traffic lights ahead</string>
+    <string name="road_sign_level_crossing">Level crossing ahead</string>
+    <string name="road_sign_pedestrian_crossing">Pedestrian crossing ahead</string>
+    <string name="road_sign_traffic_calming">Speed bump ahead</string>
+    <string name="road_sign_speed_camera">Speed camera ahead</string>
     <string name="action_phone">Phone</string>
     <string name="action_voice_assistant">Voice assistant</string>
     <string name="action_maps">Maps</string>
@@ -392,6 +399,7 @@
     <string name="metric_rpm">Engine speed</string>
     <string name="metric_coolant">Coolant</string>
     <string name="metric_oil">Oil</string>
+    <string name="metric_not_supported_ecu">Not supported by the ECU</string>
     <string name="metric_instant_consumption">Instant consumption</string>
     <string name="metric_idle_flow">Idle flow</string>
     <string name="metric_air_flow">Air flow</string>

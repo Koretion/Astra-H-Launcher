@@ -179,6 +179,8 @@ internal fun DashboardSettingsOverlay(layout: LauncherLayout, onDismiss: () -> U
     val restoredNavigation = remember(context) { SettingsNavigationSession.restore(context) }
     var section by remember { mutableStateOf(restoredNavigation.section) }
     var detail by remember { mutableStateOf(restoredNavigation.detail) }
+    // Trayecto abierto en Viajes: la flecha de cabecera vuelve primero al historial.
+    var selectedTripId by remember { mutableStateOf<Long?>(null) }
     var requestedApplicationPicker by remember {
         mutableStateOf(restoredNavigation.applicationPicker)
     }
@@ -252,6 +254,7 @@ internal fun DashboardSettingsOverlay(layout: LauncherLayout, onDismiss: () -> U
                         ControlMenuItem(item, item == section, settingsLayout) {
                             section = item
                             detail = null
+                            selectedTripId = null
                             requestedApplicationPicker = null
                             saveNavigation(item, null, null)
                         }
@@ -267,7 +270,8 @@ internal fun DashboardSettingsOverlay(layout: LauncherLayout, onDismiss: () -> U
                     modifier = Modifier.size(layout.dp(panelWidth - menuWidth - 32f), layout.dp(28)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (detail != null && searchHits == null) {
+                    val tripOpen = selectedTripId != null && detail == null && section == ControlSection.TRIPS
+                    if ((detail != null || tripOpen) && searchHits == null) {
                         Icon(
                             Icons.AutoMirrored.Outlined.ArrowBack,
                             stringResource(R.string.common_back),
@@ -276,8 +280,12 @@ internal fun DashboardSettingsOverlay(layout: LauncherLayout, onDismiss: () -> U
                                 .padding(end = layout.dp(9))
                                 .size(layout.dp(23))
                                 .clickable {
-                                    detail = null
-                                    saveNavigation(nextDetail = null)
+                                    if (tripOpen) {
+                                        selectedTripId = null
+                                    } else {
+                                        detail = null
+                                        saveNavigation(nextDetail = null)
+                                    }
                                 },
                         )
                     } else {
@@ -349,6 +357,7 @@ internal fun DashboardSettingsOverlay(layout: LauncherLayout, onDismiss: () -> U
                             ?: ControlSection.valueOf(target.id.removePrefix(SECTION_TARGET))
                         section = nextSection
                         detail = nextDetail
+                        selectedTripId = null
                         requestedApplicationPicker = null
                         searchQuery = ""
                         focusManager.clearFocus()
@@ -376,6 +385,8 @@ internal fun DashboardSettingsOverlay(layout: LauncherLayout, onDismiss: () -> U
                         layout = settingsLayout,
                         width = contentWidth,
                         height = contentHeight,
+                        selectedTripId = selectedTripId,
+                        onSelectTrip = { selectedTripId = it },
                         onOpenDetail = {
                             detail = it
                             saveNavigation(nextDetail = it)
@@ -531,12 +542,14 @@ private fun SettingsSectionContent(
     layout: LauncherLayout,
     width: Float,
     height: Float,
+    selectedTripId: Long?,
+    onSelectTrip: (Long?) -> Unit,
     onOpenDetail: (ControlDetail) -> Unit,
     onOpenApplicationPicker: (ApplicationPicker) -> Unit,
 ) {
     when (section) {
         ControlSection.OVERVIEW -> OverviewSection(layout, width, height)
-        ControlSection.TRIPS -> TripsSection(layout, width, height) { onOpenDetail(ControlDetail.TRACKING) }
+        ControlSection.TRIPS -> TripsSection(layout, width, height, selectedTripId, onSelectTrip) { onOpenDetail(ControlDetail.TRACKING) }
         ControlSection.ENGINE -> EngineSection(layout, width, height)
         ControlSection.BODY -> BodySection(layout, width, height)
         ControlSection.COMFORT -> ComfortSection(layout, width, height)

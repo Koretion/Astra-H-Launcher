@@ -62,6 +62,25 @@ class LaneChangeDetectorTest {
     }
 
     @Test
+    fun `city lane change with large steering at low speed is confirmed`() {
+        drive(3_000, steering = 4.5f, speed = 22f)
+        drive(1_500, steering = 4.5f + 40f, speed = 22f, left = true)
+        val lane = drive(1_500, steering = 4.5f - 40f, speed = 22f, left = true)
+        assertEquals(1, lane)
+        assertTrue(logs.toString(), logs.last().contains("decision=commit") && logs.last().contains("steering=s-shape"))
+    }
+
+    @Test
+    fun `camera excursion during a junction turn never moves the lane`() {
+        drive(3_000, steering = 4.5f, speed = 20f, lane = lane(0f))
+        drive(3_000, steering = 4.5f + 150f, speed = 20f, left = true, lane = lane(0.12f))
+        drive(1_000, steering = 4.5f, speed = 20f, left = true, lane = lane(0f))
+        val lane = drive(6_000, steering = 4.5f, speed = 25f, lane = lane(0f))
+        assertEquals(0, lane)
+        assertTrue(logs.toString(), logs.last().contains("reject:turn"))
+    }
+
+    @Test
     fun `indicator without steering or camera confirmation is rejected`() {
         drive(3_000, steering = 4.5f)
         drive(3_000, steering = 4.5f, left = true)

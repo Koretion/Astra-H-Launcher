@@ -48,7 +48,7 @@ data class DashboardSettings(
     /** Guardar recortes de señales y semáforos para entrenar el reconocimiento; no hace falta para funcionar. */
     val visionEvidenceEnabled: Boolean = false,
     /** Geometría de prueba para la ventana de Waze en el panel derecho. */
-    val wazeGeometry: WazePanelGeometry = WazePanelGeometry.CURRENT,
+    val wazeGeometry: WazePanelGeometry = WazePanelGeometry.FULL_HEIGHT,
 ) {
     fun vehiclePaintArgb(themeArgb: Int): Int = when (vehiclePaint) {
         Vehicle3dPaint.CUSTOM -> vehiclePaintCustomArgb
@@ -445,7 +445,7 @@ class DashboardPreferences private constructor(private val context: Context) {
             vehiclePaintCustomArgb = preferences.getInt(KEY_VEHICLE_PAINT_CUSTOM, 0xFF2E7D5B.toInt()),
             floorColorArgb = if (preferences.contains(KEY_FLOOR_COLOR)) preferences.getInt(KEY_FLOOR_COLOR, 0) else null,
             visionEvidenceEnabled = preferences.getBoolean(KEY_VISION_EVIDENCE, false),
-            wazeGeometry = preferences.enumValue(KEY_WAZE_GEOMETRY, WazePanelGeometry.CURRENT),
+            wazeGeometry = preferences.enumValue(KEY_WAZE_GEOMETRY, WazePanelGeometry.FULL_HEIGHT),
         )
 
         private inline fun <reified T : Enum<T>> SharedPreferences.enumValue(key: String, default: T): T =

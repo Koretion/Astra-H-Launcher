@@ -170,7 +170,8 @@ object LauncherRuntime {
                     "OSM via=${it.wayId} maxspeed=${it.maxSpeedKmh ?: "?"} " +
                         "lanes=${it.lanesInTravelDirection ?: "?"}${if (it.lanesEstimated) "~" else ""} " +
                         "curve=${"%.3f".format(Locale.US, it.curvature)}" +
-                        if (it.isRoundabout) " roundabout" else "",
+                        (if (it.isRoundabout) " roundabout" else "") +
+                        (it.upcoming?.let { next -> " next=${next.kind}@${next.distanceMeters.toInt()}m" } ?: ""),
                 )
             }
         }

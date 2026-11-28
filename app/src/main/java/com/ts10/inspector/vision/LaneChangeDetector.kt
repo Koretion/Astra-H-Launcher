@@ -2,6 +2,7 @@ package com.ts10.inspector.vision
 
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.tan
 
 /** One 10 Hz observation of everything that can reveal a lane change. */
 internal data class LaneChangeSample(
@@ -27,6 +28,10 @@ internal data class LaneChangeSample(
  *   reliable: a lane change first steers towards the indicated side and then counter-steers,
  *   measured against the steering held just before the indicator;
  * - junction turns are excluded by the steering already being turned or exceeding 30 deg.
+ * - (2026-11-28) at city speed a lane change needs far more wheel (30-60 deg at 20-30 km/h), and
+ *   roundabouts and junction exits also opened windows; the camera even committed one of them.
+ *   The heading integrated from steering and speed separates both: a lane change returns to the
+ *   original heading after peaking below ~20 deg, a turn rotates 30-90 deg.
  *
  * Decision: an indicator opens the window; the steering S-shape or the camera (line crossing, or
  * excursion and recentring towards that side) confirms it; OSM bounds the index. Every window ends
@@ -54,10 +59,16 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         var cameraRecentred = false
         var cameraCrossing = false
         var cameraFrames = 0
+        var headingRad = 0.0
+        var maxAbsHeadingDeg = 0f
+        var lastHeadingMs = startMs
+        val turn: Boolean get() = maxAbsHeadingDeg > MAX_LANE_CHANGE_HEADING_DEG
     }
     private var episode: Episode? = null
     private var lastCameraOffset: Float? = null
     private var lastCameraMs = 0L
+    /** Lectura del volante en recta, aprendida a velocidad de carretera (sensor del Astra: ~+4.5). */
+    private var straightOffsetDeg = DEFAULT_STRAIGHT_OFFSET_DEG
 
     fun reset() {
         laneFromRight = 0
@@ -71,6 +82,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
     fun update(sample: LaneChangeSample): Int {
         updateLaneCount(sample)
         sample.steeringDeg?.let { steeringHistory.addLast(SteeringPoint(sample.nowMs, it)) }
+        learnStraightOffset(sample)
         while (steeringHistory.isNotEmpty() && sample.nowMs - steeringHistory.first().atMs > HISTORY_MS) {
             steeringHistory.removeFirst()
         }
@@ -107,13 +119,13 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
 
         val steeringS = current.towardMs != null && current.counterMs != null
         val camera = current.cameraCrossing || (current.cameraExcursion && current.cameraRecentred)
-        if (steeringS || camera) {
+        if ((steeringS || camera) && !current.turn) {
             close(current, sample, null)
             // A held indicator may cross several lanes: watch for the next one from here, against
             // the same straight-ahead steering and without replaying the manoeuvre just counted.
             if (side != null && side != 0) episode = open(side, sample, carriedBaseline = current.baselineDeg)
         } else if (sample.nowMs - current.lastIndicatorMs > CLOSE_AFTER_INDICATOR_MS) {
-            close(current, sample, "no-confirmation")
+            close(current, sample, if (current.turn) "turn" else "no-confirmation")
         }
         return laneFromRight
     }
@@ -161,6 +173,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
     private fun observeSteering(episode: Episode, sample: LaneChangeSample) {
         episode.minKmh = minOf(episode.minKmh, sample.speedKmh)
         val deg = sample.steeringDeg ?: return
+        integrateHeading(episode, deg, sample)
         observeSteeringValue(episode, deg, sample.nowMs, sample.speedKmh)
     }
 
@@ -183,8 +196,24 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
     private fun steeringGatesOk(episode: Episode): Boolean {
         val baseline = episode.baselineDeg ?: return false
         return abs(baseline) <= MAX_BASELINE_DEG &&
-            episode.maxSteerDeltaDeg <= MAX_STEER_DELTA_DEG &&
-            episode.minKmh >= MIN_SPEED_KMH
+            episode.maxSteerDeltaDeg <= maxSteerDeltaDeg(episode.minKmh) &&
+            episode.minKmh >= MIN_SPEED_KMH &&
+            !episode.turn
+    }
+
+    private fun learnStraightOffset(sample: LaneChangeSample) {
+        val deg = sample.steeringDeg ?: return
+        if (sample.speedKmh < OFFSET_LEARN_MIN_KMH || abs(deg - straightOffsetDeg) > OFFSET_LEARN_WINDOW_DEG) return
+        straightOffsetDeg += (deg - straightOffsetDeg) * OFFSET_LEARN_RATE
+    }
+
+    /** Modelo de bicicleta: rumbo girado desde que se abrió la ventana del intermitente. */
+    private fun integrateHeading(episode: Episode, deg: Float, sample: LaneChangeSample) {
+        val dtS = (sample.nowMs - episode.lastHeadingMs).coerceIn(0L, MAX_HEADING_STEP_MS) / 1_000.0
+        episode.lastHeadingMs = sample.nowMs
+        val wheelRad = Math.toRadians(((deg - straightOffsetDeg) / STEERING_RATIO).toDouble())
+        episode.headingRad += sample.speedKmh / 3.6 * tan(wheelRad) / WHEELBASE_M * dtS
+        episode.maxAbsHeadingDeg = maxOf(episode.maxAbsHeadingDeg, abs(Math.toDegrees(episode.headingRad)).toFloat())
     }
 
     /** Lane corridor centre minus image centre: positive when the car drifts to the left. */
@@ -229,7 +258,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
             String.format(
                 Locale.US,
                 "decision=%s side=%s durationMs=%d speedKmh=%.0f minKmh=%.0f steering=%s baseline=%s " +
-                    "maxSteerDelta=%.1f toward=%s counter=%s camera=%s cameraFrames=%d lanes=%d fromRight=%d->%d",
+                    "maxSteerDelta=%.1f maxHeading=%.0f toward=%s counter=%s camera=%s cameraFrames=%d lanes=%d fromRight=%d->%d",
                 if (reason == null) "commit" else "reject:$reason",
                 if (episode.side == LEFT) "left" else "right",
                 sample.nowMs - episode.startMs,
@@ -244,6 +273,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
                 },
                 episode.baselineDeg?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
                 episode.maxSteerDeltaDeg,
+                episode.maxAbsHeadingDeg,
                 episode.towardMs?.let { "+${it - episode.startMs}ms" } ?: "--",
                 episode.counterMs?.let { "+${it - episode.startMs}ms" } ?: "--",
                 when {
@@ -270,7 +300,8 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         const val BASELINE_TO_MS = 2_500L
         const val PRE_START_MS = 1_000L
         const val CLOSE_AFTER_INDICATOR_MS = 4_000L
-        const val MIN_SPEED_KMH = 20f
+        /** Por debajo, el volante ya no sigue la trayectoria (maniobras de aparcamiento). */
+        const val MIN_SPEED_KMH = 10f
         const val HIGH_SPEED_KMH = 60f
         /** Lane changes in the captures steered 4.5-6 deg at 40-50 km/h; above 60 km/h far less. */
         const val TOWARD_DEG = 3f
@@ -280,6 +311,24 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         /** Junction turns start with the wheel already turned or exceed this deflection. */
         const val MAX_BASELINE_DEG = 20f
         const val MAX_STEER_DELTA_DEG = 30f
+        const val MAX_LOW_SPEED_STEER_DELTA_DEG = 120f
+        const val STEER_DELTA_REFERENCE_KMH = 40f
+        /** Pico de rumbo de un cambio de carril urbano (~13 deg a 30 km/h); un giro pasa de 30. */
+        const val MAX_LANE_CHANGE_HEADING_DEG = 25f
+        const val STEERING_RATIO = 16f
+        const val WHEELBASE_M = 2.61
+        const val MAX_HEADING_STEP_MS = 300L
+        const val DEFAULT_STRAIGHT_OFFSET_DEG = 4.5f
+        const val OFFSET_LEARN_MIN_KMH = 50f
+        const val OFFSET_LEARN_WINDOW_DEG = 6f
+        const val OFFSET_LEARN_RATE = 0.01f
+
+        /** El volante necesario para el mismo desplazamiento crece con 1/v². */
+        fun maxSteerDeltaDeg(kmh: Float): Float {
+            if (kmh >= STEER_DELTA_REFERENCE_KMH) return MAX_STEER_DELTA_DEG
+            val ratio = STEER_DELTA_REFERENCE_KMH / kmh.coerceAtLeast(1f)
+            return (MAX_STEER_DELTA_DEG * ratio * ratio).coerceAtMost(MAX_LOW_SPEED_STEER_DELTA_DEG)
+        }
         const val MIN_CAMERA_CONFIDENCE = 0.11f
         const val CAMERA_SAMPLE_Y = 0.78f
         const val DEPARTURE_OFFSET = 0.09f

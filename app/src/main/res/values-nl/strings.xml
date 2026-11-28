@@ -107,6 +107,13 @@
     <string name="profile_applies_hint">Thema, taal, autokleur en zoom worden toegepast. De gekoppelde telefoon wordt herkend aan zijn Bluetooth-adres; het afdwingen van de verbinding hangt af van het QF-systeem.</string>
     <string name="road_steering_angle">Stuurhoek</string>
     <string name="road_roundabout">Rotonde</string>
+    <string name="road_sign_stop">Stopbord verderop</string>
+    <string name="road_sign_give_way">Voorrang verlenen verderop</string>
+    <string name="road_sign_traffic_signals">Verkeerslichten verderop</string>
+    <string name="road_sign_level_crossing">Overweg verderop</string>
+    <string name="road_sign_pedestrian_crossing">Zebrapad verderop</string>
+    <string name="road_sign_traffic_calming">Verkeersdrempel verderop</string>
+    <string name="road_sign_speed_camera">Flitspaal verderop</string>
     <string name="action_phone">Telefoon</string>
     <string name="action_voice_assistant">Spraakassistent</string>
     <string name="action_maps">Kaarten</string>
@@ -391,6 +398,7 @@
     <string name="metric_rpm">Toerental</string>
     <string name="metric_coolant">Koelvloeistof</string>
     <string name="metric_oil">Olie</string>
+    <string name="metric_not_supported_ecu">Niet ondersteund door de ECU</string>
     <string name="metric_instant_consumption">Momentaan verbruik</string>
     <string name="metric_idle_flow">Stationair verbruik</string>
     <string name="metric_air_flow">Luchtdoorstroming</string>

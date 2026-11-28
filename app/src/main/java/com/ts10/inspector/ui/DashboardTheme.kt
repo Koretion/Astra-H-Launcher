@@ -11,8 +11,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ts10.inspector.launcher.LauncherRuntime
 import com.ts10.inspector.settings.DashboardPreferences
-import java.util.Calendar
 
 enum class DashboardThemeMode {
     AUTOMATIC,
@@ -63,10 +63,11 @@ fun AstraDashboardTheme(
 ) {
     val context = LocalContext.current
     val settings = DashboardPreferences.get(context).state.collectAsStateWithLifecycle().value
+    val vehicle = LauncherRuntime.state.collectAsStateWithLifecycle().value
     val dark = when (settings.themeMode) {
         DashboardThemeMode.AUTOMATIC -> automaticDashboardDark(
             systemDark = isSystemInDarkTheme(),
-            hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+            exteriorLightsOn = vehicle.headlights || vehicle.positionLights || vehicle.dippedBeam,
         )
         DashboardThemeMode.LIGHT -> false
         DashboardThemeMode.DARK -> true
@@ -93,6 +94,9 @@ fun AstraDashboardTheme(
     }
 }
 
-/** TS10 can update its QF chrome before (or without) publishing UI_MODE_NIGHT to overlays. */
-internal fun automaticDashboardDark(systemDark: Boolean, hourOfDay: Int): Boolean =
-    systemDark || hourOfDay >= 18 || hourOfDay < 7
+/**
+ * TS10 can update its QF chrome before (or without) publishing UI_MODE_NIGHT to overlays.
+ * Las luces leídas por CAN se adelantan 1-2 s al UI_MODE_NIGHT del sistema.
+ */
+internal fun automaticDashboardDark(systemDark: Boolean, exteriorLightsOn: Boolean = false): Boolean =
+    systemDark || exteriorLightsOn

@@ -8,6 +8,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import com.ts10.inspector.environment.OsmRoadContextProvider
+import com.ts10.inspector.environment.RoadFeatureKind
+import com.ts10.inspector.environment.UpcomingRoadFeature
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.foundation.layout.fillMaxSize
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,11 +71,168 @@ internal fun RuntimeSpeed(
     val parked3d = hideSpeedLimitWhenParked && parkedView
     val showLimit = showSpeedLimit && speedLimit != null && !parked3d
     if (showLimit) SpeedLimitSign(formats.speedLimit(speedLimit!!), layout)
-    // En una rotonda se muestra su señal: en el hueco del límite o a su derecha si lo hay.
+    // La próxima señal de OSM (o la de la rotonda en la que se está) va en el hueco del límite o a
+    // su derecha si lo hay. Las anticipadas llevan la distancia debajo.
     val osmRoad by OsmRoadContextProvider.state.collectAsStateWithLifecycle()
-    if (showSpeedLimit && !parked3d && osmRoad.road?.isRoundabout == true) {
-        RoundaboutSign(layout, x = if (showLimit) 66f else 18f)
+    val road = osmRoad.road
+    if (showSpeedLimit && !parked3d && road != null) {
+        val x = if (showLimit) 66f else 18f
+        val upcoming = road.upcoming
+        when {
+            upcoming != null -> UpcomingRoadSign(upcoming, formats, layout, x, foreground)
+            road.isRoundabout -> RoundaboutSign(layout, x)
+        }
     }
+}
+
+@Composable
+private fun UpcomingRoadSign(
+    feature: UpcomingRoadFeature,
+    formats: DisplayFormats,
+    layout: LauncherLayout,
+    x: Float,
+    foreground: Color,
+) {
+    val description = stringResource(roadFeatureDescription(feature.kind))
+    Box(
+        Modifier.offset(layout.dp(x), layout.dp(169)).size(layout.dp(43))
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) { drawRoadFeatureSign(feature.kind) }
+        if (feature.kind == RoadFeatureKind.STOP) {
+            Text("STOP", color = Color.White, fontSize = layout.sp(10), fontWeight = FontWeight.Bold)
+        }
+    }
+    Text(
+        text = upcomingDistanceText(feature.distanceMeters, formats.imperial),
+        color = foreground,
+        fontSize = layout.sp(9),
+        lineHeight = layout.sp(11),
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.offset(layout.dp(x - 6), layout.dp(213)).size(layout.dp(55), layout.dp(12)),
+    )
+}
+
+/** Distancia redondeada a 10 m (o 50 ft) para que el número no baile con cada fix. */
+internal fun upcomingDistanceText(meters: Double, imperial: Boolean): String = if (imperial) {
+    "${((meters * 3.28084 / 50.0).roundToInt() * 50).coerceAtLeast(50)} ft"
+} else {
+    "${((meters / 10.0).roundToInt() * 10).coerceAtLeast(10)} m"
+}
+
+private fun roadFeatureDescription(kind: RoadFeatureKind): Int = when (kind) {
+    RoadFeatureKind.ROUNDABOUT -> R.string.road_roundabout
+    RoadFeatureKind.STOP -> R.string.road_sign_stop
+    RoadFeatureKind.GIVE_WAY -> R.string.road_sign_give_way
+    RoadFeatureKind.TRAFFIC_SIGNALS -> R.string.road_sign_traffic_signals
+    RoadFeatureKind.LEVEL_CROSSING -> R.string.road_sign_level_crossing
+    RoadFeatureKind.PEDESTRIAN_CROSSING -> R.string.road_sign_pedestrian_crossing
+    RoadFeatureKind.TRAFFIC_CALMING -> R.string.road_sign_traffic_calming
+    RoadFeatureKind.SPEED_CAMERA -> R.string.road_sign_speed_camera
+}
+
+private val SignRed = Color(0xFFD71920)
+private val SignInk = Color(0xFF171717)
+
+private fun DrawScope.drawRoadFeatureSign(kind: RoadFeatureKind) {
+    when (kind) {
+        RoadFeatureKind.STOP -> {
+            val radius = size.minDimension / 2f
+            drawPath(regularPolygon(center, radius, 8, 22.5f), Color.White)
+            drawPath(regularPolygon(center, radius * 0.88f, 8, 22.5f), SignRed)
+        }
+        RoadFeatureKind.GIVE_WAY -> {
+            val w = size.width
+            val h = size.height
+            drawPath(trianglePath(Offset(w * .03f, h * .1f), Offset(w * .97f, h * .1f), Offset(w / 2f, h * .94f)), SignRed)
+            drawPath(trianglePath(Offset(w * .24f, h * .23f), Offset(w * .76f, h * .23f), Offset(w / 2f, h * .7f)), Color.White)
+        }
+        RoadFeatureKind.SPEED_CAMERA -> drawSpeedCameraSign()
+        else -> drawWarningTriangle { pictogramCenter, unit -> drawWarningPictogram(kind, pictogramCenter, unit) }
+    }
+}
+
+/** Triángulo de peligro europeo: borde rojo, fondo blanco y pictograma negro. */
+private fun DrawScope.drawWarningTriangle(pictogram: DrawScope.(Offset, Float) -> Unit) {
+    val w = size.width
+    val h = size.height
+    drawPath(trianglePath(Offset(w / 2f, h * .05f), Offset(w * .02f, h * .9f), Offset(w * .98f, h * .9f)), SignRed)
+    drawPath(trianglePath(Offset(w / 2f, h * .25f), Offset(w * .2f, h * .79f), Offset(w * .8f, h * .79f)), Color.White)
+    pictogram(Offset(w / 2f, h * .6f), w * .16f)
+}
+
+private fun DrawScope.drawWarningPictogram(kind: RoadFeatureKind, c: Offset, u: Float) {
+    when (kind) {
+        RoadFeatureKind.ROUNDABOUT -> drawRoundaboutArrows(c, u * .85f, u * .3f, SignInk)
+        RoadFeatureKind.TRAFFIC_SIGNALS -> {
+            drawRoundRect(
+                SignInk, Offset(c.x - u * .42f, c.y - u * 1.05f), Size(u * .84f, u * 2.1f), CornerRadius(u * .2f),
+            )
+            listOf(Color(0xFFE53935), Color(0xFFF4A900), Color(0xFF2E9D50)).forEachIndexed { index, color ->
+                drawCircle(color, u * .25f, Offset(c.x, c.y - u * .66f + index * u * .66f))
+            }
+        }
+        RoadFeatureKind.LEVEL_CROSSING -> {
+            // Barrera: dos travesaños y postes.
+            val stroke = u * .2f
+            listOf(-.35f, .3f).forEach { dy ->
+                drawLine(SignInk, Offset(c.x - u, c.y + dy * u), Offset(c.x + u, c.y + dy * u), stroke)
+            }
+            listOf(-.9f, -.3f, .3f, .9f).forEach { dx ->
+                drawLine(SignInk, Offset(c.x + dx * u, c.y - .7f * u), Offset(c.x + dx * u, c.y + .75f * u), stroke)
+            }
+        }
+        RoadFeatureKind.PEDESTRIAN_CROSSING -> {
+            val stroke = u * .24f
+            drawCircle(SignInk, u * .22f, Offset(c.x + u * .1f, c.y - u * .9f))
+            drawLine(SignInk, Offset(c.x + u * .05f, c.y - u * .6f), Offset(c.x - u * .1f, c.y + u * .2f), stroke)
+            drawLine(SignInk, Offset(c.x - u * .1f, c.y + u * .2f), Offset(c.x - u * .55f, c.y + u * .95f), stroke)
+            drawLine(SignInk, Offset(c.x - u * .1f, c.y + u * .2f), Offset(c.x + u * .45f, c.y + u * .95f), stroke)
+            drawLine(SignInk, Offset(c.x - u * .5f, c.y - u * .15f), Offset(c.x + u * .55f, c.y - u * .3f), stroke)
+        }
+        RoadFeatureKind.TRAFFIC_CALMING -> {
+            // Perfil del resalto sobre la calzada.
+            drawLine(SignInk, Offset(c.x - u * 1.1f, c.y + u * .6f), Offset(c.x + u * 1.1f, c.y + u * .6f), u * .22f)
+            drawArc(
+                SignInk, 180f, 180f, useCenter = true,
+                topLeft = Offset(c.x - u * .65f, c.y - u * .1f), size = Size(u * 1.3f, u * 1.4f),
+            )
+        }
+        RoadFeatureKind.STOP, RoadFeatureKind.GIVE_WAY, RoadFeatureKind.SPEED_CAMERA -> Unit
+    }
+}
+
+/** Panel azul con una cámara blanca, como el aviso de control de velocidad. */
+private fun DrawScope.drawSpeedCameraSign() {
+    val w = size.width
+    val h = size.height
+    drawRoundRect(Color.White, Offset(w * .04f, h * .04f), Size(w * .92f, h * .92f), CornerRadius(w * .14f))
+    drawRoundRect(Color(0xFF1F5FC7), Offset(w * .1f, h * .1f), Size(w * .8f, h * .8f), CornerRadius(w * .1f))
+    val bodyTop = h * .36f
+    drawRoundRect(Color.White, Offset(w * .22f, bodyTop), Size(w * .48f, h * .3f), CornerRadius(w * .05f))
+    // Objetivo hacia la derecha y soporte.
+    drawPath(trianglePath(Offset(w * .68f, bodyTop + h * .07f), Offset(w * .82f, bodyTop - h * .01f), Offset(w * .82f, bodyTop + h * .31f)), Color.White)
+    drawCircle(Color(0xFF1F5FC7), w * .07f, Offset(w * .4f, bodyTop + h * .15f))
+    drawLine(Color.White, Offset(w * .4f, bodyTop + h * .3f), Offset(w * .4f, h * .8f), w * .06f)
+}
+
+private fun trianglePath(a: Offset, b: Offset, c: Offset) = Path().apply {
+    moveTo(a.x, a.y)
+    lineTo(b.x, b.y)
+    lineTo(c.x, c.y)
+    close()
+}
+
+private fun regularPolygon(center: Offset, radius: Float, sides: Int, startDegrees: Float) = Path().apply {
+    repeat(sides) { index ->
+        val angle = Math.toRadians((startDegrees + index * 360f / sides).toDouble())
+        val x = center.x + radius * cos(angle).toFloat()
+        val y = center.y + radius * sin(angle).toFloat()
+        if (index == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
 }
 
 /** Señal azul de rotonda (sentido antihorario, circulación por la derecha). */
@@ -84,14 +246,19 @@ private fun RoundaboutSign(layout: LauncherLayout, x: Float) {
         val radius = size.minDimension / 2f
         drawCircle(Color.White, radius)
         drawCircle(Color(0xFF1F5FC7), radius * 0.9f)
-        val ring = radius * 0.5f
-        val stroke = radius * 0.17f
+        drawRoundaboutArrows(center, radius * 0.5f, radius * 0.17f, Color.White)
+    }
+}
+
+/** Tres flechas en círculo en sentido antihorario (circulación por la derecha). */
+private fun DrawScope.drawRoundaboutArrows(center: Offset, ring: Float, stroke: Float, color: Color) {
+    run {
         repeat(3) { index ->
             // Cada flecha recorre 80° en sentido antihorario y termina en una punta.
             val start = -90f + index * 120f + 20f
             val sweep = -80f
             drawArc(
-                color = Color.White,
+                color = color,
                 startAngle = start,
                 sweepAngle = sweep,
                 useCenter = false,
@@ -112,7 +279,7 @@ private fun RoundaboutSign(layout: LauncherLayout, x: Float) {
                     lineTo(tip.x - normal.x * head * 0.9f, tip.y - normal.y * head * 0.9f)
                     close()
                 },
-                Color.White,
+                color,
             )
         }
     }

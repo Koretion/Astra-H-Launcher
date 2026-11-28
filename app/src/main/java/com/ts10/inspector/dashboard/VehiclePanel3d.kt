@@ -184,7 +184,8 @@ internal fun vehicle3dSceneInput(
     // 0x160 carries no side and no position: the last order moves the driver's window fully.
     windowLeftDown = signals.windowAction == SwWindowAction.OPENING,
     positionLights = state.positionLights,
-    dippedBeam = state.dippedBeam,
+    // MS 0x450 solo dice "luces encendidas": sin dato de cruce explícito se dibuja el haz de cruce.
+    dippedBeam = state.dippedBeam || state.headlights,
     highBeam = state.highBeam,
     brake = signals.serviceBrakePressed == true,
     reverse = signals.reverse == true,

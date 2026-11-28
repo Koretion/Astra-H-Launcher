@@ -5,6 +5,31 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.11 — 2026-11-28
+
+Versión Android: `versionCode 72`, `versionName 0.5.11`.
+
+- La rotonda se anuncia antes de llegar: el launcher recorre la vía de OSM por delante del coche
+  (y las que la continúan) y muestra la señal de peligro de rotonda desde 250 m, con la distancia
+  debajo. Dentro de la rotonda sigue la señal azul.
+- Más señales de OSM con su distancia: STOP, ceda el paso, semáforos, paso a nivel, mini-rotondas,
+  pasos de peatones marcados y resaltos. Solo las que se aplican al sentido de marcha; el ceda de
+  la entrada a una rotonda no tapa la señal de la rotonda.
+- Radares fijos solo en países donde avisar de ellos está permitido (España, Portugal, Italia,
+  Países Bajos, Polonia, Reino Unido e Irlanda). El país sale de la misma consulta a OSM; si es
+  otro o aún no se conoce, no se muestran. La caché de OSM se vuelve a descargar una vez.
+- Cambio de carril más fiable en ciudad: se calcula el giro del coche con el volante y la
+  velocidad para no confundir rotondas y salidas con un cambio de carril, el umbral de volante se
+  adapta a la velocidad (ahora desde 10 km/h) y se aprende el desvío del sensor en recta.
+- Consumo medio por viaje en Viajes, calculado solo con el tramo de caudal de combustible conocido.
+  En el detalle de un viaje, la flecha de la cabecera vuelve primero al historial y el botón
+  «volver» es más grande.
+- El tema automático pasa a oscuro en cuanto se encienden las luces del coche (CAN), sin esperar al
+  modo noche del sistema; ya no depende de la hora.
+- Con las luces encendidas (MS 0x450) el coche 3D muestra el haz de cruce.
+- La temperatura del aceite indica «No disponible en la ECU» si la ECU no admite el PID 5C.
+- La ventana de Waze usa por defecto el alto completo.
+
 ## 0.5.10 — 2026-11-28
 
 Versión Android: `versionCode 71`, `versionName 0.5.10`.

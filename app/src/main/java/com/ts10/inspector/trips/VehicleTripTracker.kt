@@ -6,6 +6,7 @@ import android.content.Context
 import android.location.Location
 import android.os.SystemClock
 import com.ts10.inspector.settings.DriverProfilePreferences
+import com.ts10.inspector.vehicle.VehicleSignalHub
 import com.ts10.inspector.vehicle.fuel.distanceMeters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,7 @@ object VehicleTripTracker {
     private var lastMotionPoint: StoredPoint? = null
     private val waitingStartPoints = ArrayDeque<StoredPoint>()
     private var startMotionEvidence = 0
+    private val fuel = TripFuelAccumulator()
     private var lastUploadAttemptElapsedMs = 0L
     private var uploadRunning = false
     @Volatile
@@ -223,9 +225,11 @@ object VehicleTripTracker {
         lastUsablePoint = point
         val active = db.activeSession()
         if (active == null) {
+            fuel.reset()
             processWaitingForMovement(db, settings, point)
             return
         }
+        fuel.sample(nowElapsedMs, VehicleSignalHub.state.value.fuelRateLitersPerHour?.value)
 
         val last = lastStoredPoint ?: db.lastPoint(active.id)
         if (last == null) {
@@ -270,7 +274,7 @@ object VehicleTripTracker {
             return
         }
 
-        db.insertPoint(active, point, movement)
+        fuel.drain().let { (liters, coverage) -> db.insertPoint(active, point, movement, liters, coverage) }
         lastStoredPoint = point
         acceptFix(settings, "Point saved")
         VehicleTrackingUploadWorker.enqueue(context)
@@ -359,7 +363,7 @@ object VehicleTripTracker {
             val elapsedMs = elapsedBetween(stored, finalPoint)
             val movement = distanceMeters(stored, finalPoint)
             if (isPlausibleTransition(finalPoint, movement, elapsedMs)) {
-                db.insertPoint(session, finalPoint, movement)
+                fuel.drain().let { (liters, coverage) -> db.insertPoint(session, finalPoint, movement, liters, coverage) }
                 lastStoredPoint = finalPoint
             }
         }
@@ -377,6 +381,7 @@ object VehicleTripTracker {
         lastMotionPoint = null
         waitingStartPoints.clear()
         startMotionEvidence = 0
+        fuel.reset()
     }
 
     internal suspend fun uploadFromWorker(context: Context): TrackingUploadResult = operationMutex.withLock {
@@ -888,3 +893,39 @@ internal fun trackingImpliedSpeedKmh(movementMeters: Double, elapsedMs: Long): D
     else movementMeters / elapsedMs.toDouble() * 3_600.0
 
 private const val MAX_BOOT_EPOCH_DRIFT_MS = 60_000L
+
+/**
+ * Integra el caudal de combustible (L/h) entre fixes GPS de una sesion abierta. Los huecos
+ * largos sin fix no se extrapolan para no inflar el consumo con datos viejos.
+ */
+internal class TripFuelAccumulator(private val maxStepMs: Long = 5_000L) {
+    private var lastSampleElapsedMs = 0L
+    private var liters = 0.0
+    private var coveredMs = 0L
+    private var totalMs = 0L
+
+    fun sample(nowElapsedMs: Long, litersPerHour: Float?) {
+        val previous = lastSampleElapsedMs
+        lastSampleElapsedMs = nowElapsedMs
+        if (previous == 0L || nowElapsedMs <= previous) return
+        val stepMs = min(nowElapsedMs - previous, maxStepMs)
+        totalMs += stepMs
+        if (litersPerHour == null || !litersPerHour.isFinite() || litersPerHour < 0f) return
+        liters += litersPerHour * stepMs / 3_600_000.0
+        coveredMs += stepMs
+    }
+
+    /** Devuelve litros y fraccion cubierta desde el ultimo punto guardado, y empieza otro tramo. */
+    fun drain(): Pair<Double, Double> {
+        val result = liters to if (totalMs > 0L) coveredMs.toDouble() / totalMs else 0.0
+        liters = 0.0
+        coveredMs = 0L
+        totalMs = 0L
+        return result
+    }
+
+    fun reset() {
+        drain()
+        lastSampleElapsedMs = 0L
+    }
+}

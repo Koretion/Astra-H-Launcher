@@ -92,7 +92,17 @@ internal fun EngineSection(layout: LauncherLayout, width: Float, height: Float) 
             MetricRow(stringResource(R.string.metric_range), fuel.rangeKm?.let { formats.distanceText(it, 0) } ?: stringResource(R.string.common_pending), fuel.fuelSource.text(), layout)
             MetricRow(stringResource(R.string.metric_rpm), signals.engineRpm?.let { "${it.value} rpm" } ?: diagnostics.engineRpm.takeUnless { it == "No data" } ?: stringResource(R.string.common_no_data), signals.engineRpm?.source?.label ?: "CAN Box", layout)
             MetricRow(stringResource(R.string.metric_coolant), signals.coolantCelsius?.let { formats.temperatureText(it.value) } ?: stringResource(R.string.common_pending), signals.coolantCelsius?.source?.label ?: "GMLAN-USB HS-CAN / OBD2 PID 05", layout)
-            MetricRow(stringResource(R.string.metric_oil), obd.oilCelsius?.let { formats.temperatureText(it) } ?: stringResource(R.string.common_pending), "OBD2 PID 5C", layout)
+            MetricRow(
+                stringResource(R.string.metric_oil),
+                obd.oilCelsius?.let { formats.temperatureText(it) }
+                    ?: if (obd.supportedPids?.contains(0x5C) == false) {
+                        stringResource(R.string.metric_not_supported_ecu)
+                    } else {
+                        stringResource(R.string.common_pending)
+                    },
+                "OBD2 PID 5C",
+                layout,
+            )
             MetricRow(
                 stringResource(R.string.metric_instant_consumption),
                 effectiveConsumption?.let { formats.consumptionText(it) }

@@ -107,6 +107,13 @@
     <string name="profile_applies_hint">Se aplican tema, idioma, color del coche y zoom. El teléfono asociado queda identificado por su dirección Bluetooth; la reconexión forzada depende del sistema QF.</string>
     <string name="road_steering_angle">Ángulo del volante</string>
     <string name="road_roundabout">Rotonda</string>
+    <string name="road_sign_stop">STOP próximo</string>
+    <string name="road_sign_give_way">Ceda el paso próximo</string>
+    <string name="road_sign_traffic_signals">Semáforo próximo</string>
+    <string name="road_sign_level_crossing">Paso a nivel próximo</string>
+    <string name="road_sign_pedestrian_crossing">Paso de peatones próximo</string>
+    <string name="road_sign_traffic_calming">Resalto próximo</string>
+    <string name="road_sign_speed_camera">Radar próximo</string>
     <string name="action_phone">Teléfono</string>
     <string name="action_voice_assistant">Asistente de voz</string>
     <string name="action_maps">Mapas</string>
@@ -391,6 +398,7 @@
     <string name="metric_rpm">Revoluciones</string>
     <string name="metric_coolant">Refrigerante</string>
     <string name="metric_oil">Aceite</string>
+    <string name="metric_not_supported_ecu">No disponible en la ECU</string>
     <string name="metric_instant_consumption">Consumo instantáneo</string>
     <string name="metric_idle_flow">Caudal al ralentí</string>
     <string name="metric_air_flow">Caudal de aire</string>
