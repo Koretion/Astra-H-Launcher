@@ -5,6 +5,7 @@ import com.ts10.inspector.panel.panelAutomaticRestoreBlockReason
 import com.ts10.inspector.panel.panelProcessDiagnostics
 import com.ts10.inspector.panel.panelTaskDiagnostics
 import com.ts10.inspector.panel.wazeWindowingDiagnostics
+import com.ts10.inspector.media.MediaListenerAccess
 import com.ts10.inspector.phone.AndroidBluetoothPhoneClient
 import com.ts10.inspector.settings.DashboardPreferences
 import com.ts10.inspector.vehicle.qf.QfDiagnosticsState
@@ -84,6 +85,11 @@ private const val MAX_CONFIG_LINES = 80
 internal fun StringBuilder.appendBluetoothPhoneAudioSection() {
     section("BLUETOOTH PHONE / AUDIO")
     AndroidBluetoothPhoneClient.diagnostics().forEach(::appendLine)
+}
+
+internal fun StringBuilder.appendMediaListenerSection(context: Context) {
+    section("MEDIA LISTENER / STEERING KEYS")
+    MediaListenerAccess.snapshot(context).forEach(::appendLine)
 }
 
 internal fun StringBuilder.appendCarouselMusicVolumeSection() {

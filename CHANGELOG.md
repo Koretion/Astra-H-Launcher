@@ -5,6 +5,28 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.12 — 2026-11-29
+
+Versión Android: `versionCode 73`, `versionName 0.5.12`.
+
+- Botones del volante en Spotify: la corrección de su sentido necesita el acceso a notificaciones
+  y Android lo concede por nombre de servicio. Ese nombre cambió en la 0.5.0, causa probable de
+  que volvieran a ir al revés (pendiente de confirmar en la radio). **Hay que volver a activar el
+  acceso una vez**: si falta y no hay título que mostrar, el panel multimedia muestra «Permitir
+  acceso a la música», que abre la pantalla de Android. También está, con su estado, en
+  Ajustes › Aplicaciones. Con el permiso dado, el launcher pide a Android que reconecte el servicio.
+- El informe de diagnóstico incluye el estado de ese servicio y las últimas teclas del volante.
+- Luces del coche 3D más realistas: la luz de cruce (con corte asimétrico), carretera y
+  antiniebla se calcula sobre el asfalto desde cada faro. El haz en el aire es tenue y sin bordes
+  duros, y los faros deslumbran vistos de frente.
+- Las señales de OSM ya no van atrasadas: frente a Waze, la distancia a una rotonda iba 10–20 m
+  por detrás. Se compensan el retraso del GPS, la distancia de la antena al morro y que OSM marca
+  el centro del paso o del anillo de la rotonda (valores estimados, por ajustar en carretera).
+- La distancia a la señal sigue bajando con la velocidad del coche entre posiciones del GPS, llega
+  hasta 5 m y la señal desaparece al alcanzarla; en las rotondas pasa a la azul.
+- Al detenerse se conserva el rumbo: la señal de rotonda podía desaparecer al parar.
+- Ajustes: el tipo de combustible y los selectores con cuatro opciones o más son desplegables.
+
 ## 0.5.11 — 2026-11-28
 
 Versión Android: `versionCode 72`, `versionName 0.5.11`.

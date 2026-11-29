@@ -167,6 +167,8 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <!-- No renombrar ni mover: Android guarda el acceso a notificaciones por nombre de clase y
+             se pierde. Cambió en la 0.5.0: causa probable del volante invertido en Spotify. -->
         <service
             android:name=".media.MediaSessionMonitorService"
             android:exported="true"

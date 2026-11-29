@@ -243,33 +243,107 @@ void main() {
 }
 """
 
+internal const val HEADLIGHT_VERTEX_SHADER = """
+attribute vec2 aPosition;
+uniform mat4 uViewProj;
+uniform mat4 uModel;
+uniform vec3 uOrigin;
+varying highp vec2 vRoad;
+void main() {
+    vec4 world = uModel * vec4(aPosition, 0.0, 1.0);
+    vRoad = vec2(world.x - uOrigin.x, uOrigin.z - world.z);
+    gl_Position = uViewProj * world;
+}
+"""
+
+// Light of each headlamp on the ground, from the direction in which it leaves the lamp: dipped
+// beam with a soft cut-off that rises to the right, a narrow main beam and wide, short fog lamps.
+internal const val HEADLIGHT_FRAGMENT_SHADER = """
+precision highp float;
+uniform vec3 uColor;
+uniform vec3 uFogColor;
+uniform vec3 uBeams;
+uniform vec4 uLamps;
+uniform float uStrength;
+uniform vec4 uFrame;
+varying highp vec2 vRoad;
+
+float lobe(float side, float width) {
+    return exp(-side * side / (width * width));
+}
+
+vec3 lamp(float x) {
+    float ahead = max(vRoad.y, 0.05);
+    float side = (vRoad.x - x * uLamps.x) / ahead;
+    float drop = uLamps.y / ahead;
+    float range = ahead * ahead * (1.0 + side * side);
+    float near = smoothstep(0.3, 1.6, vRoad.y);
+    float cut = 0.030 - 0.014 * smoothstep(0.0, 0.2, side);
+    float dipped = (0.38 * lobe(side, 0.6) + 0.85 * lobe(side - 0.03, 0.25))
+        * smoothstep(cut * 0.5, cut * 2.2, drop) / (1.0 + range / 90.0);
+    float high = lobe(side, 0.17) * smoothstep(2.0, 9.0, vRoad.y) / (1.0 + range / 900.0);
+    float fogSide = (vRoad.x - x * uLamps.z) / ahead;
+    float fog = lobe(fogSide, 1.0) * smoothstep(0.035, 0.12, uLamps.w / ahead) / (1.0 + range / 10.0);
+    return vec3(dipped, high, fog) * near;
+}
+
+void main() {
+    vec3 light = (lamp(-1.0) + lamp(1.0)) * uBeams;
+    vec3 lit = uColor * (light.x * 0.55 + light.y * 0.5) + uFogColor * light.z * 0.5;
+    lit = 1.0 - exp(-lit * uStrength);
+    float fade = 1.0 - smoothstep(20.0, 44.0, vRoad.y);
+    float edges = smoothstep(0.0, uFrame.y, gl_FragCoord.x) * smoothstep(0.0, uFrame.y, uFrame.x - gl_FragCoord.x)
+        * smoothstep(0.0, uFrame.z, gl_FragCoord.y);
+    // Dithering: without it the dark gradient shows bands.
+    float noise = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+    gl_FragColor = vec4(max(lit * fade * edges + noise * step(0.004, lit.r), 0.0), 0.0);
+}
+"""
+
 internal const val BEAM_VERTEX_SHADER = """
 attribute vec3 aPosition;
+attribute vec3 aNormal;
 attribute float aAlong;
 uniform mat4 uViewProj;
+uniform vec3 uEye;
 uniform float uMirror;
 uniform float uFloorY;
+varying highp vec3 vNormal;
+varying highp vec3 vView;
 varying float vAlong;
 varying float vHeight;
 void main() {
     vec3 p = aPosition;
+    vNormal = aNormal;
     vHeight = p.y - uFloorY;
-    if (uMirror > 0.5) p.y = 2.0 * uFloorY - p.y;
+    if (uMirror > 0.5) {
+        p.y = 2.0 * uFloorY - p.y;
+        vNormal.y = -vNormal.y;
+    }
+    vView = uEye - p;
     vAlong = aAlong;
     gl_Position = uViewProj * vec4(p, 1.0);
 }
 """
 
-// Additive light cone: brightest just ahead of the lamp, gone at its end, cut at the ground.
+// Faint haze lit by the lamp. The cone dissolves towards its silhouette (there the view crosses
+// little lit air) and near the ground, so no edge of the mesh can be seen.
 internal const val BEAM_FRAGMENT_SHADER = """
-precision mediump float;
+precision highp float;
 uniform vec3 uColor;
 uniform float uStrength;
+uniform vec4 uFrame;
+varying highp vec3 vNormal;
+varying highp vec3 vView;
 varying float vAlong;
 varying float vHeight;
 void main() {
     if (vHeight < 0.0) discard;
-    float a = pow(1.0 - vAlong, 1.8) * smoothstep(0.0, 0.06, vAlong) * uStrength;
+    float facing = abs(dot(normalize(vNormal), normalize(vView)));
+    float soft = smoothstep(0.0, 0.75, facing);
+    float a = pow(1.0 - vAlong, 3.0) * smoothstep(0.02, 0.06, vAlong) * soft * soft
+        * smoothstep(0.0, 0.35, vHeight) * uStrength;
+    a *= smoothstep(0.0, uFrame.y, gl_FragCoord.x) * smoothstep(0.0, uFrame.y, uFrame.x - gl_FragCoord.x);
     gl_FragColor = vec4(uColor * a, a);
 }
 """

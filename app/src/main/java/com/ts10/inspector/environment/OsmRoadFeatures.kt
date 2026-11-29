@@ -62,6 +62,8 @@ internal data class OsmRoadNode(
 internal data class UpcomingRoadFeature(
     val kind: RoadFeatureKind,
     val distanceMeters: Double,
+    /** Distingue cada medición: la cuenta atrás de la pantalla empieza de nuevo con ella. */
+    val measuredAtMs: Long = 0L,
 )
 
 internal const val ROAD_FEATURE_LOOKAHEAD_METERS = 300.0

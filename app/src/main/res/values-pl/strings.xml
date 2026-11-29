@@ -204,6 +204,11 @@
     <string name="apps_select">Wybierz</string>
     <string name="apps_usb_camera">Kamera USB</string>
     <string name="apps_usb_camera_hint">Bezpośrednie przechwytywanie UVC</string>
+    <string name="media_access_allow">Zezwól na dostęp do muzyki</string>
+    <string name="apps_media_access">Dostęp do muzyki i przyciski na kierownicy</string>
+    <string name="apps_media_access_ok">Połączono: pokazuje bieżący utwór i koryguje przyciski na kierownicy w Spotify</string>
+    <string name="apps_media_access_waiting">Dozwolone, ale Android jeszcze nie nawiązał połączenia. Jeśli to się nie zmieni, wyłącz i włącz dostęp ponownie</string>
+    <string name="apps_media_access_missing">Brak zgody: przyciski na kierownicy działają odwrotnie w Spotify. Dotknij i zezwól tej aplikacji na dostęp</string>
     <string name="apps_fused_location">Google fused location</string>
     <string name="apps_fused_location_hint">Opcjonalna kopia GPS; dokładną lokalizację przetwarzają Usługi Google Play</string>
     <string name="apps_fused_location_off">Domyślnie wyłączone. Lokalizacja GPS, sieciowa i pasywna działa bez Google Fused.</string>

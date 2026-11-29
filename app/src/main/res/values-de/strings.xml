@@ -204,6 +204,11 @@
     <string name="apps_select">Auswählen</string>
     <string name="apps_usb_camera">USB-Kamera</string>
     <string name="apps_usb_camera_hint">Direkte UVC-Aufnahme</string>
+    <string name="media_access_allow">Musikzugriff erlauben</string>
+    <string name="apps_media_access">Musikzugriff und Lenkradtasten</string>
+    <string name="apps_media_access_ok">Verbunden: zeigt den aktuellen Titel und korrigiert die Lenkradtasten in Spotify</string>
+    <string name="apps_media_access_waiting">Erlaubt, aber von Android noch nicht verbunden. Falls es so bleibt, Zugriff aus- und wieder einschalten</string>
+    <string name="apps_media_access_missing">Nicht erlaubt: Lenkradtasten sind in Spotify vertauscht. Tippen und dieser App den Zugriff erlauben</string>
     <string name="apps_fused_location">Google Fused Location</string>
     <string name="apps_fused_location_hint">Optionale GPS-Ergänzung; Google Play-Dienste verarbeiten die genaue Position</string>
     <string name="apps_fused_location_off">Standardmäßig aus. GPS, Netzwerk und passive Ortung funktionieren auch ohne Google Fused.</string>

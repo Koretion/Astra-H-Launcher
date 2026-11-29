@@ -205,6 +205,11 @@
     <string name="apps_select">Select</string>
     <string name="apps_usb_camera">USB camera</string>
     <string name="apps_usb_camera_hint">Direct UVC capture</string>
+    <string name="media_access_allow">Allow music access</string>
+    <string name="apps_media_access">Music access and steering wheel buttons</string>
+    <string name="apps_media_access_ok">Connected: shows the current track and corrects the steering wheel buttons in Spotify</string>
+    <string name="apps_media_access_waiting">Allowed, but Android has not connected it yet. If this persists, turn the access off and on again</string>
+    <string name="apps_media_access_missing">Not allowed: steering wheel buttons are reversed in Spotify. Tap and allow access for this app</string>
     <string name="apps_fused_location">Google fused location</string>
     <string name="apps_fused_location_hint">Optional GPS backup; Google Play Services processes the precise location</string>
     <string name="apps_fused_location_off">Off by default. GPS, network and passive location keep working without Google Fused.</string>

@@ -204,6 +204,11 @@
     <string name="apps_select">Seleccionar</string>
     <string name="apps_usb_camera">Cámara USB</string>
     <string name="apps_usb_camera_hint">Captura directa UVC</string>
+    <string name="media_access_allow">Permitir acceso a la música</string>
+    <string name="apps_media_access">Acceso a la música y botones del volante</string>
+    <string name="apps_media_access_ok">Conectado: muestra la canción y corrige los botones del volante en Spotify</string>
+    <string name="apps_media_access_waiting">Permitido, pero Android aún no lo ha conectado. Si sigue así, desactiva y vuelve a activar el acceso</string>
+    <string name="apps_media_access_missing">Sin permiso: los botones del volante van al revés en Spotify. Pulsa y permite el acceso a esta aplicación</string>
     <string name="apps_fused_location">Ubicación fusionada de Google</string>
     <string name="apps_fused_location_hint">Respaldo opcional del GPS; Google Play Services procesa la ubicación precisa</string>
     <string name="apps_fused_location_off">Desactivada por defecto. GPS, red y ubicación pasiva siguen activos sin Google Fused.</string>

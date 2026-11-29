@@ -10,7 +10,6 @@ import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.view.KeyEvent
-import com.ts10.inspector.diagnostics.TelemetryLog
 import com.ts10.inspector.launcher.LauncherRuntime
 import com.ts10.inspector.settings.DashboardPreferences
 
@@ -31,8 +30,7 @@ class MediaSessionMonitorService : NotificationListenerService() {
             val corrected = correctedSteeringMediaKey(event.keyCode)
             val target = steeringController ?: return false
             val controls = target.transportControls
-            TelemetryLog.event(
-                "MEDIA_KEY",
+            MediaListenerAccess.event(
                 "package=${target.packageName} raw=${event.keyCode} corrected=$corrected",
             )
             when (corrected) {
@@ -75,6 +73,7 @@ class MediaSessionMonitorService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        MediaListenerAccess.setConnected(true)
         mediaSessionManager = getSystemService(MediaSessionManager::class.java)
         steeringMediaSession = MediaSession(this, "TS10 steering media correction").apply {
             setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
@@ -87,6 +86,7 @@ class MediaSessionMonitorService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        MediaListenerAccess.setConnected(false)
         activeController?.unregisterCallback(controllerCallback)
         activeController = null
         steeringController = null
@@ -144,10 +144,7 @@ class MediaSessionMonitorService : NotificationListenerService() {
         val spotifyAvailable = steeringController != null
         if (spotifyAvailable != steeringSpotifyAvailable) {
             steeringSpotifyAvailable = spotifyAvailable
-            TelemetryLog.event(
-                "MEDIA_KEY",
-                "spotifyController=${if (spotifyAvailable) "available" else "missing"}",
-            )
+            MediaListenerAccess.event("spotifyController=${if (spotifyAvailable) "available" else "missing"}")
         }
         val preferredPackage = DashboardPreferences.current(this).mediaPackage
         val selectedIndex = selectMediaSessionIndex(

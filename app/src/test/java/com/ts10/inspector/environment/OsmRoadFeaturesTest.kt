@@ -142,7 +142,10 @@ class OsmRoadFeaturesTest {
     @Test
     fun distanceTextIsRounded() {
         assertEquals("170 m", upcomingDistanceText(167.0, imperial = false))
-        assertEquals("10 m", upcomingDistanceText(2.0, imperial = false))
+        assertEquals("15 m", upcomingDistanceText(16.0, imperial = false))
+        assertEquals("5 m", upcomingDistanceText(2.0, imperial = false))
+        assertNull(upcomingDistanceText(0.0, imperial = false))
+        assertEquals("30 ft", upcomingDistanceText(10.0, imperial = true))
         assertEquals("550 ft", upcomingDistanceText(167.0, imperial = true))
     }
 }

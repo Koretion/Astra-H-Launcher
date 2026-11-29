@@ -21,6 +21,7 @@ internal object DiagnosticReport {
         appendLine("Generated: ${LocalDateTime.now().format(reportTimeFormat)}")
         appendRightPanelTaskOwnershipSection(context)
         appendBluetoothPhoneAudioSection()
+        appendMediaListenerSection(context)
         appendCarouselMusicVolumeSection()
         appendOffscreenOpengl3dSection(context, state)
         appendConnectionSection(context, state)

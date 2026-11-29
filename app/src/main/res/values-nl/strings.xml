@@ -204,6 +204,11 @@
     <string name="apps_select">Selecteren</string>
     <string name="apps_usb_camera">USB-camera</string>
     <string name="apps_usb_camera_hint">Directe UVC-opname</string>
+    <string name="media_access_allow">Muziektoegang toestaan</string>
+    <string name="apps_media_access">Muziektoegang en stuurknoppen</string>
+    <string name="apps_media_access_ok">Verbonden: toont het huidige nummer en corrigeert de stuurknoppen in Spotify</string>
+    <string name="apps_media_access_waiting">Toegestaan, maar nog niet verbonden door Android. Blijft dit zo, zet de toegang dan uit en weer aan</string>
+    <string name="apps_media_access_missing">Niet toegestaan: de stuurknoppen zijn omgekeerd in Spotify. Tik en geef deze app toegang</string>
     <string name="apps_fused_location">Google fused location</string>
     <string name="apps_fused_location_hint">Optionele gps-back-up; Google Play-services verwerkt de exacte locatie</string>
     <string name="apps_fused_location_off">Standaard uit. Gps-, netwerk- en passieve locatie blijven werken zonder Google Fused.</string>

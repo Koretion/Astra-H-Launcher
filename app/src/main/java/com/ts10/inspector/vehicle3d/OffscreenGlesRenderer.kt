@@ -124,9 +124,23 @@ internal class OffscreenGlesRenderer(
     private val pPosition: Int
     private val pColor: Int
     private val pStrength: Int
+    private val headlightProgram: Int
+    private val hViewProj: Int
+    private val hModel: Int
+    private val hPosition: Int
+    private val hOrigin: Int
+    private val hColor: Int
+    private val hFogColor: Int
+    private val hBeams: Int
+    private val hLamps: Int
+    private val hStrength: Int
+    private val hFrame: Int
     private val beamProgram: Int
     private val bViewProj: Int
     private val bPosition: Int
+    private val bNormal: Int
+    private val bEye: Int
+    private val bFrame: Int
     private val bAlong: Int
     private val bMirror: Int
     private val bFloorY: Int
@@ -161,6 +175,17 @@ internal class OffscreenGlesRenderer(
         stHorizon = GLES20.glGetUniformLocation(studioProgram, "uHorizon")
         roadProgram = linkProgram(ROAD_VERTEX_SHADER, ROAD_FRAGMENT_SHADER)
         poolProgram = linkProgram(SHADOW_VERTEX_SHADER, POOL_FRAGMENT_SHADER)
+        headlightProgram = linkProgram(HEADLIGHT_VERTEX_SHADER, HEADLIGHT_FRAGMENT_SHADER)
+        hViewProj = GLES20.glGetUniformLocation(headlightProgram, "uViewProj")
+        hModel = GLES20.glGetUniformLocation(headlightProgram, "uModel")
+        hPosition = GLES20.glGetAttribLocation(headlightProgram, "aPosition")
+        hOrigin = GLES20.glGetUniformLocation(headlightProgram, "uOrigin")
+        hColor = GLES20.glGetUniformLocation(headlightProgram, "uColor")
+        hFogColor = GLES20.glGetUniformLocation(headlightProgram, "uFogColor")
+        hBeams = GLES20.glGetUniformLocation(headlightProgram, "uBeams")
+        hLamps = GLES20.glGetUniformLocation(headlightProgram, "uLamps")
+        hStrength = GLES20.glGetUniformLocation(headlightProgram, "uStrength")
+        hFrame = GLES20.glGetUniformLocation(headlightProgram, "uFrame")
         beamProgram = linkProgram(BEAM_VERTEX_SHADER, BEAM_FRAGMENT_SHADER)
         boxProgram = linkProgram(BOX_VERTEX_SHADER, BOX_FRAGMENT_SHADER)
         xViewProj = GLES20.glGetUniformLocation(boxProgram, "uViewProj")
@@ -195,6 +220,9 @@ internal class OffscreenGlesRenderer(
         pStrength = GLES20.glGetUniformLocation(poolProgram, "uStrength")
         bViewProj = GLES20.glGetUniformLocation(beamProgram, "uViewProj")
         bPosition = GLES20.glGetAttribLocation(beamProgram, "aPosition")
+        bNormal = GLES20.glGetAttribLocation(beamProgram, "aNormal")
+        bEye = GLES20.glGetUniformLocation(beamProgram, "uEye")
+        bFrame = GLES20.glGetUniformLocation(beamProgram, "uFrame")
         bAlong = GLES20.glGetAttribLocation(beamProgram, "aAlong")
         bMirror = GLES20.glGetUniformLocation(beamProgram, "uMirror")
         bFloorY = GLES20.glGetUniformLocation(beamProgram, "uFloorY")
@@ -516,16 +544,22 @@ internal class OffscreenGlesRenderer(
         if (reflection > 0f) {
             val mirroredEye = floatArrayOf(eye[0], 2f * groundY - eye[1], eye[2])
             drawVehicle(viewProj, mirroredEye, motions, litLights, paint, input.dark, background, floor, reflection)
-            drawBeams(viewProj, input, mirrored = true, strength = reflection / DARK_REFLECTION * MIRRORED_BEAM)
+            drawBeams(viewProj, eye, input, mirrored = true, strength = reflection / DARK_REFLECTION * MIRRORED_BEAM)
         }
         if (!input.topView && showroom < 1f) {
             drawRoad(viewProj, input, animator, 1f - showroom)
             drawRoadObjects(viewProj, input, animator, 1f - showroom)
         }
         drawShadow(viewProj, input.dark)
-        if (!input.topView) drawLightPools(viewProj, input)
+        if (!input.topView) {
+            drawHeadlights(viewProj, input)
+            drawLightPools(viewProj, input)
+        }
         drawVehicle(viewProj, eye, motions, litLights, paint, input.dark, background, floor, reflection = 0f)
-        if (!input.topView) drawBeams(viewProj, input, mirrored = false, strength = 1f)
+        if (!input.topView) {
+            drawBeams(viewProj, eye, input, mirrored = false, strength = 1f)
+            drawHeadlampGlare(viewProj, eye, input)
+        }
         if (!input.topView && input.brake) drawThirdBrakeHalo(viewProj, eye, input.dark)
 
         GLES20.glFinish()
@@ -848,15 +882,55 @@ internal class OffscreenGlesRenderer(
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
-    /** Light that the lamps throw on the floor or the road, added on top of it. */
+    private fun beamFrame() = floatArrayOf(
+        width.toFloat(), width * BEAM_SIDE_FADE, height * BOTTOM_FADE * 0.5f, 0f,
+    )
+
+    /** Headlamp and fog-lamp light on the floor or the road ahead, added on top of it. */
+    private fun drawHeadlights(viewProj: FloatArray, input: Vehicle3dSceneInput) {
+        val dipped = input.dippedBeam || input.highBeam
+        if (!dipped && !input.frontFog) return
+        val headlamp = lamps.headlamps[1]
+        val fogLamp = lamps.fogLamps[1]
+        val model = FloatArray(16).also {
+            it[0] = HEADLIGHT_HALF_WIDTH
+            it[6] = HEADLIGHT_HALF_LENGTH
+            it[9] = 1f
+            it[12] = center[0]; it[13] = groundY + 0.005f
+            it[14] = headlamp[2] - HEADLIGHT_HALF_LENGTH; it[15] = 1f
+        }
+        GLES20.glUseProgram(headlightProgram)
+        GLES20.glUniformMatrix4fv(hViewProj, 1, false, viewProj, 0)
+        GLES20.glUniformMatrix4fv(hModel, 1, false, model, 0)
+        GLES20.glUniform3f(hOrigin, center[0], groundY, headlamp[2])
+        GLES20.glUniform3fv(hColor, 1, HEADLAMP_COLOR, 0)
+        GLES20.glUniform3fv(hFogColor, 1, FOG_COLOR, 0)
+        GLES20.glUniform3f(
+            hBeams, if (dipped) 1f else 0f, if (input.highBeam) 1f else 0f, if (input.frontFog) 1f else 0f,
+        )
+        GLES20.glUniform4f(
+            hLamps, headlamp[0] - center[0], headlamp[1] - groundY, fogLamp[0] - center[0], fogLamp[1] - groundY,
+        )
+        GLES20.glUniform1f(hStrength, if (input.dark) 1f else LIGHT_THEME_HEADLIGHT_GAIN)
+        GLES20.glUniform4fv(hFrame, 1, beamFrame(), 0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
+        GLES20.glDepthMask(false)
+        shadowQuad.position(0)
+        GLES20.glEnableVertexAttribArray(hPosition)
+        GLES20.glVertexAttribPointer(hPosition, 2, GLES20.GL_FLOAT, false, 0, shadowQuad)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        GLES20.glDisableVertexAttribArray(hPosition)
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
+    /** Light that the rear lamps throw on the floor or the road, added on top of it. */
     private fun drawLightPools(viewProj: FloatArray, input: Vehicle3dSceneInput) {
         val themeGain = if (input.dark) 1f else LIGHT_THEME_GAIN
-        val front = lamps.frontZ
         val rear = lamps.rearZ
         val pools = buildList {
-            if (input.dippedBeam || input.highBeam) add(LightPool(front - 5.5f, 2.8f, 5.6f, HEADLAMP_COLOR, 0.7f))
-            if (input.highBeam) add(LightPool(front - 13f, 3.4f, 10f, HEADLAMP_COLOR, 0.5f))
-            if (input.frontFog) add(LightPool(front - 2.6f, 3.6f, 2.4f, FOG_COLOR, 0.55f))
             if (input.positionLights || input.dippedBeam || input.highBeam) {
                 add(LightPool(rear + 0.7f, 1.3f, 0.8f, TAIL_COLOR, 0.28f))
             }
@@ -890,8 +964,78 @@ internal class OffscreenGlesRenderer(
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
-    /** Translucent light cones in front of the lamps; [mirrored] draws them in the floor reflection. */
-    private fun drawBeams(viewProj: FloatArray, input: Vehicle3dSceneInput, mirrored: Boolean, strength: Float) {
+    /** Glow around the lit front lamps, stronger the more directly they point at the camera. */
+    private fun drawHeadlampGlare(viewProj: FloatArray, eye: FloatArray, input: Vehicle3dSceneInput) {
+        val themeGain = if (input.dark) 1f else LIGHT_THEME_GAIN
+        if (input.dippedBeam || input.highBeam) {
+            val gain = if (input.highBeam) 1f else 0.7f
+            lamps.headlamps.forEach {
+                drawGlare(viewProj, eye, it, HEADLAMP_COLOR, 0.62f, 0.5f * gain * themeGain)
+                drawGlare(viewProj, eye, it, HEADLAMP_COLOR, 0.2f, 0.9f * gain * themeGain)
+            }
+        }
+        if (input.frontFog) {
+            lamps.fogLamps.forEach { drawGlare(viewProj, eye, it, FOG_COLOR, 0.3f, 0.5f * themeGain) }
+        }
+    }
+
+    private fun drawGlare(
+        viewProj: FloatArray,
+        eye: FloatArray,
+        lamp: FloatArray,
+        color: FloatArray,
+        radius: Float,
+        strength: Float,
+    ) {
+        val toEye = floatArrayOf(eye[0] - lamp[0], eye[1] - lamp[1], eye[2] - lamp[2])
+        val length = sqrt(toEye[0] * toEye[0] + toEye[1] * toEye[1] + toEye[2] * toEye[2])
+        // Lamps point to -Z: from the side or from behind there is no glare.
+        val facing = if (length > 0f) ((-toEye[2] / length - 0.2f) / 0.8f).coerceIn(0f, 1f) else 0f
+        if (facing <= 0f) return
+        val dir = FloatArray(3) { toEye[it] / length }
+        val horizontal = sqrt(dir[0] * dir[0] + dir[2] * dir[2]).coerceAtLeast(1e-4f)
+        val right = floatArrayOf(dir[2] / horizontal, 0f, -dir[0] / horizontal)
+        val up = floatArrayOf(
+            dir[1] * right[2] - dir[2] * right[1],
+            dir[2] * right[0] - dir[0] * right[2],
+            dir[0] * right[1] - dir[1] * right[0],
+        )
+        val model = FloatArray(16).also {
+            for (axis in 0 until 3) {
+                it[axis] = right[axis] * radius
+                it[4 + axis] = up[axis] * radius
+                it[8 + axis] = dir[axis]
+                it[12 + axis] = lamp[axis] + dir[axis] * GLARE_OFFSET
+            }
+            it[15] = 1f
+        }
+        GLES20.glUseProgram(poolProgram)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
+        GLES20.glDepthMask(false)
+        shadowQuad.position(0)
+        GLES20.glEnableVertexAttribArray(pPosition)
+        GLES20.glVertexAttribPointer(pPosition, 2, GLES20.GL_FLOAT, false, 0, shadowQuad)
+        GLES20.glUniformMatrix4fv(pViewProj, 1, false, Mat4.multiply(viewProj, model), 0)
+        GLES20.glUniform3fv(pColor, 1, color, 0)
+        GLES20.glUniform1f(pStrength, strength * facing)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        GLES20.glDisableVertexAttribArray(pPosition)
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    }
+
+    /** Faint lit haze in front of the lamps; [mirrored] draws it in the floor reflection. */
+    private fun drawBeams(
+        viewProj: FloatArray,
+        eye: FloatArray,
+        input: Vehicle3dSceneInput,
+        mirrored: Boolean,
+        strength: Float,
+    ) {
         val themeGain = if (input.dark) 1f else LIGHT_THEME_GAIN
         val cones = buildList {
             if (input.dippedBeam || input.highBeam) {
@@ -905,22 +1049,28 @@ internal class OffscreenGlesRenderer(
         GLES20.glUniformMatrix4fv(bViewProj, 1, false, viewProj, 0)
         GLES20.glUniform1f(bMirror, if (mirrored) 1f else 0f)
         GLES20.glUniform1f(bFloorY, groundY)
+        GLES20.glUniform3fv(bEye, 1, eye, 0)
+        GLES20.glUniform4fv(bFrame, 1, beamFrame(), 0)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE, GLES20.GL_ZERO, GLES20.GL_ONE)
         GLES20.glDepthMask(false)
         GLES20.glEnableVertexAttribArray(bPosition)
+        GLES20.glEnableVertexAttribArray(bNormal)
         GLES20.glEnableVertexAttribArray(bAlong)
         cones.forEach { (buffer, color, coneStrength) ->
             buffer.position(0)
             GLES20.glVertexAttribPointer(bPosition, 3, GLES20.GL_FLOAT, false, BEAM_STRIDE, buffer)
             buffer.position(3)
+            GLES20.glVertexAttribPointer(bNormal, 3, GLES20.GL_FLOAT, false, BEAM_STRIDE, buffer)
+            buffer.position(6)
             GLES20.glVertexAttribPointer(bAlong, 1, GLES20.GL_FLOAT, false, BEAM_STRIDE, buffer)
             GLES20.glUniform3fv(bColor, 1, color, 0)
             GLES20.glUniform1f(bStrength, coneStrength * strength * themeGain)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, BEAM_SEGMENTS * 3)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, BEAM_SEGMENTS * BEAM_SEGMENT_VERTICES)
         }
         GLES20.glDisableVertexAttribArray(bPosition)
+        GLES20.glDisableVertexAttribArray(bNormal)
         GLES20.glDisableVertexAttribArray(bAlong)
         GLES20.glDepthMask(true)
         GLES20.glDisable(GLES20.GL_BLEND)
@@ -1001,6 +1151,7 @@ internal class OffscreenGlesRenderer(
         GLES20.glDeleteProgram(roadProgram)
         GLES20.glDeleteProgram(boxProgram)
         GLES20.glDeleteProgram(poolProgram)
+        GLES20.glDeleteProgram(headlightProgram)
         GLES20.glDeleteProgram(beamProgram)
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         EGL14.eglDestroySurface(display, surface)
@@ -1023,8 +1174,14 @@ internal class OffscreenGlesRenderer(
         const val THIRD_BRAKE_HALO_WIDTH = 0.42f
         const val THIRD_BRAKE_HALO_HEIGHT = 0.12f
         const val MIRRORED_BEAM = 0.7f
+        /** Franja lateral de la imagen donde la luz se funde para no cortarse en el borde. */
+        const val BEAM_SIDE_FADE = 0.14f
+        const val HEADLIGHT_HALF_WIDTH = 16f
+        const val HEADLIGHT_HALF_LENGTH = 22f
+        const val GLARE_OFFSET = 0.06f
         const val LIGHT_THEME_GAIN = 0.6f
-        val HEADLAMP_COLOR = floatArrayOf(1f, 0.94f, 0.82f)
+        const val LIGHT_THEME_HEADLIGHT_GAIN = 0.28f
+        val HEADLAMP_COLOR = floatArrayOf(1f, 0.96f, 0.88f)
         val FOG_COLOR = floatArrayOf(1f, 0.92f, 0.72f)
         val TAIL_COLOR = floatArrayOf(1f, 0.08f, 0.06f)
         val REVERSE_COLOR = floatArrayOf(0.95f, 0.97f, 1f)

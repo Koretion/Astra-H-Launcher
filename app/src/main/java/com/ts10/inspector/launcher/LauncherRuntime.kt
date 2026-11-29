@@ -13,6 +13,7 @@ import com.ts10.inspector.camera.GrabadoraHdCameraClient
 import com.ts10.inspector.diagnostics.AndroidRootChecker
 import com.ts10.inspector.environment.OsmRoadContextProvider
 import com.ts10.inspector.environment.WeatherProvider
+import com.ts10.inspector.media.MediaListenerAccess
 import com.ts10.inspector.panel.launchApplicationInContentArea
 import com.ts10.inspector.panel.launchConfiguredCameraFullScreen
 import com.ts10.inspector.panel.launchConfiguredVoiceAssistant
@@ -157,6 +158,7 @@ object LauncherRuntime {
         BatteryMaintenancePreferences.get(context.applicationContext).refresh()
         VehicleTripTracker.start(context.applicationContext)
         TireMonitoringRepository.start(context.applicationContext)
+        MediaListenerAccess.ensureConnected(context.applicationContext)
         OsmRoadContextProvider.start(context.applicationContext) { road ->
             LauncherStore.state.update { current ->
                 if (current.speedLimitKmh == road?.maxSpeedKmh) current

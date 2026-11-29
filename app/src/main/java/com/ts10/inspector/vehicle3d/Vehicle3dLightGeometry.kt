@@ -4,6 +4,7 @@ import java.nio.FloatBuffer
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 /** Headlamp, fog-lamp and third brake light positions measured on the GLB in its rest pose. */
@@ -33,11 +34,13 @@ internal class BeamSpec(
 
 private const val LAMP_INSET = 0.12f
 internal const val BEAM_SEGMENTS = 24
-/** Bytes per beam vertex: x, y, z and the distance along the beam. */
-internal const val BEAM_STRIDE = 16
-internal val DIPPED_BEAM = BeamSpec(length = 12f, halfWidthDegrees = 20f, halfHeightDegrees = 5f, tiltDegrees = 2.5f, strength = 0.24f)
-internal val HIGH_BEAM = BeamSpec(length = 24f, halfWidthDegrees = 12f, halfHeightDegrees = 5f, tiltDegrees = 0.5f, strength = 0.2f)
-internal val FOG_BEAM = BeamSpec(length = 7f, halfWidthDegrees = 34f, halfHeightDegrees = 4f, tiltDegrees = 3f, strength = 0.22f)
+internal const val BEAM_SEGMENT_VERTICES = 6
+private const val BEAM_START = 0.02f
+/** Bytes per beam vertex: x, y, z, the normal and the distance along the beam. */
+internal const val BEAM_STRIDE = 28
+internal val DIPPED_BEAM = BeamSpec(length = 7f, halfWidthDegrees = 13f, halfHeightDegrees = 6f, tiltDegrees = 2.5f, strength = 0.09f)
+internal val HIGH_BEAM = BeamSpec(length = 16f, halfWidthDegrees = 7f, halfHeightDegrees = 5f, tiltDegrees = 0.5f, strength = 0.12f)
+internal val FOG_BEAM = BeamSpec(length = 4f, halfWidthDegrees = 26f, halfHeightDegrees = 5f, tiltDegrees = 3f, strength = 0.08f)
 
 /** World bounds of every light node subtree, measured in the rest pose. */
 private fun lightBounds(
@@ -130,33 +133,46 @@ internal fun measureLamps(
     )
 }
 
-/** Light cone from [apex] towards -Z: interleaved x, y, z and the 0..1 distance along the beam. */
+/** Light cone from [apex] towards -Z: interleaved x, y, z, normal and the 0..1 distance along the beam. */
 internal fun beamCone(apex: FloatArray, spec: BeamSpec): FloatBuffer {
     val tilt = Math.toRadians(spec.tiltDegrees.toDouble())
     val dirY = -sin(tilt).toFloat()
     val dirZ = -cos(tilt).toFloat()
     val upY = cos(tilt).toFloat()
     val upZ = -sin(tilt).toFloat()
-    val baseX = apex[0]
-    val baseY = apex[1] + dirY * spec.length
-    val baseZ = apex[2] + dirZ * spec.length
     val halfW = spec.length * tan(Math.toRadians(spec.halfWidthDegrees.toDouble())).toFloat()
     val halfH = spec.length * tan(Math.toRadians(spec.halfHeightDegrees.toDouble())).toFloat()
-    val values = FloatArray(BEAM_SEGMENTS * 3 * 4)
+    val values = FloatArray(BEAM_SEGMENTS * BEAM_SEGMENT_VERTICES * BEAM_STRIDE / Float.SIZE_BYTES)
     var cursor = 0
-    fun put(x: Float, y: Float, z: Float, along: Float) {
-        values[cursor++] = x; values[cursor++] = y; values[cursor++] = z; values[cursor++] = along
+    fun put(step: Int, along: Float) {
+        // Normal of the elliptical cone: across the generatrix and the tangent of the ellipse.
+        val angle = 2.0 * Math.PI * step / BEAM_SEGMENTS
+        val c = cos(angle).toFloat()
+        val s = sin(angle).toFloat()
+        val gx = halfW * c
+        val gy = dirY * spec.length + upY * halfH * s
+        val gz = dirZ * spec.length + upZ * halfH * s
+        val tx = -halfW * s
+        val ty = upY * halfH * c
+        val tz = upZ * halfH * c
+        val nx = gy * tz - gz * ty
+        val ny = gz * tx - gx * tz
+        val nz = gx * ty - gy * tx
+        val norm = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f)
+        values[cursor++] = apex[0] + gx * along
+        values[cursor++] = apex[1] + gy * along
+        values[cursor++] = apex[2] + gz * along
+        values[cursor++] = nx / norm; values[cursor++] = ny / norm; values[cursor++] = nz / norm
+        values[cursor++] = along
     }
-    fun ring(i: Int, along: Float) {
-        val angle = 2.0 * Math.PI * i / BEAM_SEGMENTS
-        val across = cos(angle).toFloat() * halfW
-        val lift = sin(angle).toFloat() * halfH
-        put(baseX + across, baseY + upY * lift, baseZ + upZ * lift, along)
-    }
+    // Truncated at the lens: a shared apex has no normal of its own and would show radial streaks.
     for (i in 0 until BEAM_SEGMENTS) {
-        put(apex[0], apex[1], apex[2], 0f)
-        ring(i, 1f)
-        ring(i + 1, 1f)
+        put(i, BEAM_START)
+        put(i, 1f)
+        put(i + 1, 1f)
+        put(i, BEAM_START)
+        put(i + 1, 1f)
+        put(i + 1, BEAM_START)
     }
     return floatBuffer(values)
 }

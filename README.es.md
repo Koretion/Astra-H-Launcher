@@ -110,7 +110,9 @@ cada una puede aportar.
 1. Instala el APK en la radio (desde [Releases](../../releases)).
 2. Selecciónalo como aplicación de inicio (HOME) cuando Android lo pida.
 3. Concede el permiso para mostrarse sobre otras aplicaciones y los permisos de ubicación,
-   Bluetooth y notificaciones.
+   Bluetooth y notificaciones. Activa también el *acceso a notificaciones* del launcher: hace
+   falta para el título, el estado de reproducción y la corrección de los botones del volante en
+   Spotify. En Ajustes › Aplicaciones se ve su estado y se abre la pantalla de Android.
 4. En **Ajustes** del launcher elige las aplicaciones del panel derecho y activa las fuentes de
    datos que tengas instaladas.
 

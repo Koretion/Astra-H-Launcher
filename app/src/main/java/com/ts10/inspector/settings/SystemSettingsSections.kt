@@ -53,6 +53,7 @@ import com.ts10.inspector.diagnostics.QfLogExportActivity
 import com.ts10.inspector.environment.OsmRoadContextProvider
 import com.ts10.inspector.launcher.HybridOverlayService
 import com.ts10.inspector.launcher.LauncherRuntime
+import com.ts10.inspector.media.MediaListenerAccess
 import com.ts10.inspector.panel.InstalledApplication
 import com.ts10.inspector.panel.applicationLabel
 import com.ts10.inspector.panel.isDefaultLauncher
@@ -213,6 +214,7 @@ internal fun ApplicationsSection(
             DetailNavigationRow(stringResource(R.string.apps_favourites), "${settings.favoritePackages.size}/${DashboardPreferences.MAX_FAVORITES}", layout) { onPicker(ApplicationPicker.FAVORITES) }
             DetailNavigationRow(stringResource(R.string.apps_right_panel), stringResource(R.string.apps_selected_count, settings.panelPackages.size), layout) { onPicker(ApplicationPicker.PANEL_APPS) }
         } }
+        item { MediaAccessRow(layout) }
         item {
             ToggleRow(
                 stringResource(R.string.apps_fused_location),
@@ -699,6 +701,20 @@ internal fun DiagnosticsDetail(layout: LauncherLayout, width: Float, height: Flo
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MediaAccessRow(layout: LauncherLayout) {
+    val context = LocalContext.current
+    val connected by MediaListenerAccess.connected.collectAsStateWithLifecycle()
+    val status = when {
+        connected -> R.string.apps_media_access_ok
+        MediaListenerAccess.isGranted(context) -> R.string.apps_media_access_waiting
+        else -> R.string.apps_media_access_missing
+    }
+    ActionRow(stringResource(R.string.apps_media_access), stringResource(status), layout, true) {
+        MediaListenerAccess.openSettings(context)
     }
 }
 

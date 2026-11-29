@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +36,7 @@ import com.ts10.inspector.R
 import com.ts10.inspector.launcher.LauncherActions
 import com.ts10.inspector.launcher.LauncherRuntime
 import com.ts10.inspector.launcher.MediaUiState
+import com.ts10.inspector.media.MediaListenerAccess
 import com.ts10.inspector.panel.InstalledApplication
 import com.ts10.inspector.settings.DashboardPreferences
 import com.ts10.inspector.ui.DashboardColors
@@ -70,7 +72,24 @@ private fun MediaSection(
     val foreground = if (colors.dark) Color.White else colors.actionForeground
     val titleColor = if (colors.dark) Color(0xFFD4D8E0) else Color(0xFF5C6679)
     val buttonColor = if (colors.dark) Color(0xFF252A31) else colors.actionBackground
+    val accessMissing by MediaListenerAccess.missing.collectAsStateWithLifecycle()
 
+    if (mediaText == null && accessMissing) {
+        Text(
+            text = stringResource(R.string.media_access_allow),
+            color = Color(0xFFE0A020),
+            fontSize = layout.sp(12),
+            lineHeight = layout.sp(16),
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .offset(layout.dp(94), layout.dp(MediaTop + 9f))
+                .size(layout.dp(207), layout.dp(23))
+                .clickable { MediaListenerAccess.openSettings(context) },
+        )
+    }
     if (mediaText != null) {
         Text(
             text = mediaText,

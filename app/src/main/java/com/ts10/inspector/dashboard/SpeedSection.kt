@@ -1,5 +1,6 @@
 package com.ts10.inspector.dashboard
 
+import android.os.SystemClock
 import kotlin.math.sin
 import kotlin.math.cos
 import androidx.compose.ui.semantics.semantics
@@ -22,7 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +53,7 @@ import com.ts10.inspector.vehicle.shouldRecommendEconomicUpshift
 import com.ts10.inspector.vehicle3d.ParkedViewState
 import com.ts10.inspector.ui.DisplayFormats
 import com.ts10.inspector.ui.rememberDisplayFormats
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun RuntimeSpeed(
@@ -78,34 +83,61 @@ internal fun RuntimeSpeed(
     if (showSpeedLimit && !parked3d && road != null) {
         val x = if (showLimit) 66f else 18f
         val upcoming = road.upcoming
+        val distance = upcoming?.let { liveDistanceText(it, formats.imperial) }
         when {
-            upcoming != null -> UpcomingRoadSign(upcoming, formats, layout, x, foreground)
-            road.isRoundabout -> RoundaboutSign(layout, x)
+            upcoming != null && distance != null ->
+                UpcomingRoadSign(upcoming.kind, distance, layout, x, foreground)
+            road.isRoundabout || upcoming?.kind == RoadFeatureKind.ROUNDABOUT -> RoundaboutSign(layout, x)
         }
     }
 }
 
+/**
+ * Distancia que se descuenta con la velocidad del coche entre posiciones del GPS (una por segundo,
+ * o ninguna si la vía se está manteniendo). Es null una vez alcanzada la señal.
+ */
+@Composable
+private fun liveDistanceText(feature: UpcomingRoadFeature, imperial: Boolean): String? {
+    var text by remember(feature, imperial) {
+        mutableStateOf(upcomingDistanceText(feature.distanceMeters, imperial))
+    }
+    LaunchedEffect(feature, imperial) {
+        var remaining = feature.distanceMeters
+        var last = SystemClock.elapsedRealtime()
+        while (remaining > 0.0) {
+            delay(LIVE_DISTANCE_INTERVAL_MS)
+            val now = SystemClock.elapsedRealtime()
+            remaining -= LauncherRuntime.speedState.value.speedKmh / 3.6 * (now - last) / 1_000.0
+            last = now
+            text = upcomingDistanceText(remaining, imperial)
+        }
+    }
+    return text
+}
+
+private const val LIVE_DISTANCE_INTERVAL_MS = 200L
+
 @Composable
 private fun UpcomingRoadSign(
-    feature: UpcomingRoadFeature,
-    formats: DisplayFormats,
+    kind: RoadFeatureKind,
+    distance: String,
     layout: LauncherLayout,
     x: Float,
     foreground: Color,
 ) {
-    val description = stringResource(roadFeatureDescription(feature.kind))
+    val description = stringResource(roadFeatureDescription(kind))
     Box(
         Modifier.offset(layout.dp(x), layout.dp(169)).size(layout.dp(43))
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawRoadFeatureSign(feature.kind) }
-        if (feature.kind == RoadFeatureKind.STOP) {
+        Canvas(Modifier.fillMaxSize()) { drawRoadFeatureSign(kind) }
+        if (kind == RoadFeatureKind.STOP) {
             Text("STOP", color = Color.White, fontSize = layout.sp(10), fontWeight = FontWeight.Bold)
         }
     }
     Text(
-        text = upcomingDistanceText(feature.distanceMeters, formats.imperial),
+        text = distance,
         color = foreground,
         fontSize = layout.sp(9),
         lineHeight = layout.sp(11),
@@ -115,11 +147,18 @@ private fun UpcomingRoadSign(
     )
 }
 
-/** Distancia redondeada a 10 m (o 50 ft) para que el número no baile con cada fix. */
-internal fun upcomingDistanceText(meters: Double, imperial: Boolean): String = if (imperial) {
-    "${((meters * 3.28084 / 50.0).roundToInt() * 50).coerceAtLeast(50)} ft"
-} else {
-    "${((meters / 10.0).roundToInt() * 10).coerceAtLeast(10)} m"
+/**
+ * Distancia en pasos de 10 m (50 ft), y de 5 m (10 ft) al final, para que el número no baile.
+ * Es null cuando ya se ha llegado.
+ */
+internal fun upcomingDistanceText(meters: Double, imperial: Boolean): String? {
+    if (meters <= 0.0) return null
+    val value = if (imperial) meters * 3.28084 else meters
+    val step = when {
+        imperial -> if (value < 100.0) 10 else 50
+        else -> if (value < 30.0) 5 else 10
+    }
+    return "${((value / step).roundToInt() * step).coerceAtLeast(step)} ${if (imperial) "ft" else "m"}"
 }
 
 private fun roadFeatureDescription(kind: RoadFeatureKind): Int = when (kind) {

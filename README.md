@@ -110,7 +110,9 @@ each one can provide.
 1. Install the APK on the head unit (from [Releases](../../releases)).
 2. Select it as the home app (HOME) when Android asks.
 3. Grant the *display over other apps* permission and the location, Bluetooth and notification
-   permissions.
+   permissions. Also enable *notification access* for the launcher: it is needed for the track
+   title, the playback state and the steering wheel button correction in Spotify. Settings ›
+   Applications shows its status and opens the Android screen.
 4. In the launcher's **Settings**, choose the apps for the right-hand side and enable the data
    sources you have installed.
 

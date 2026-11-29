@@ -138,6 +138,7 @@ internal object OsmRoadContextProvider {
     private var nextOverpassUrlIndex = 0
     private var cacheRestoreStarted = false
     private val stabilizer = OsmRoadStabilizer()
+    private val heldBearing = HeldBearing()
 
     private data class RoadEnvelope(
         val ways: List<OsmRoadWay>,
@@ -173,15 +174,7 @@ internal object OsmRoadContextProvider {
         if (latestRoadLocation?.let { it.elapsedRealtimeNanos > location.elapsedRealtimeNanos } == true) return
         val snapshot = Location(location)
         latestRoadLocation = snapshot
-        val match = matchOsmRoad(
-            ways = cachedWays,
-            latitude = snapshot.latitude,
-            longitude = snapshot.longitude,
-            bearingDegrees = snapshot.bearing.takeIf { snapshot.hasBearing() && snapshot.speed >= 2f },
-            previousWayId = lastMatchedWayId,
-            maxDistanceMeters = MAX_MATCH_DISTANCE_METERS,
-            nodes = cachedNodes,
-        )
+        val match = matchAt(snapshot, now)
         val moved = cacheCenter?.distanceTo(snapshot) ?: Float.MAX_VALUE
         publishMatch(match, now)
         val needsRefresh = cachedWays.isEmpty() || moved >= REFRESH_DISTANCE_METERS || match == null
@@ -191,8 +184,33 @@ internal object OsmRoadContextProvider {
         }
     }
 
+    /** Empareja donde está el coche ahora, no donde estaba cuando el GPS midió [location]. */
+    private fun matchAt(location: Location, nowElapsedMs: Long): OsmRoadContext? {
+        val measured = OsmCoordinate(location.latitude, location.longitude)
+        val movingBearing = location.bearing.takeIf { location.hasBearing() && location.speed >= 2f }
+        val position = projectRoadPosition(
+            measured, movingBearing, location.speed, nowElapsedMs - location.elapsedRealtimeNanos / 1_000_000,
+        )
+        val road = matchOsmRoad(
+            ways = cachedWays,
+            latitude = position.latitude,
+            longitude = position.longitude,
+            bearingDegrees = heldBearing.resolve(movingBearing, measured),
+            previousWayId = lastMatchedWayId,
+            maxDistanceMeters = MAX_MATCH_DISTANCE_METERS,
+            nodes = cachedNodes,
+        ) ?: return null
+        return road.copy(upcoming = road.upcoming?.let {
+            it.copy(
+                distanceMeters = it.distanceMeters - roadFeatureLeadMeters(it.kind),
+                measuredAtMs = nowElapsedMs,
+            )
+        })
+    }
+
     @Synchronized
     fun clear() {
+        heldBearing.reset()
         latestRoadLocation = null
         stabilizer.reset()
         lastMatchedWayId = null
@@ -202,6 +220,7 @@ internal object OsmRoadContextProvider {
 
     @Synchronized
     fun onLocationUnavailable() {
+        heldBearing.reset()
         latestRoadLocation = null
         stabilizer.reset()
         lastMatchedWayId = null
@@ -245,11 +264,7 @@ internal object OsmRoadContextProvider {
                 }
                 // Overpass can take tens of seconds. Match its geometry at the current
                 // position, never at the position where the request started.
-                publishMatch(matchOsmRoad(
-                    ways, latest.latitude, latest.longitude,
-                    latest.bearing.takeIf { latest.hasBearing() && latest.speed >= 2f },
-                    lastMatchedWayId, MAX_MATCH_DISTANCE_METERS, cachedNodes,
-                ), now)
+                publishMatch(matchAt(latest, now), now)
             }
         }.onFailure { error ->
             mutableState.value = mutableState.value.copy(

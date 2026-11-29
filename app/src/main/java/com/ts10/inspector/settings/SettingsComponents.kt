@@ -240,7 +240,7 @@ internal fun <T> OptionChoices(title: String, options: List<T>, selected: T, lab
 private fun <T> needsDropdown(options: List<T>, label: (T) -> String): Boolean =
     options.size > MAX_SEGMENTS || options.sumOf { label(it).length } > MAX_SEGMENT_CHARS
 
-private const val MAX_SEGMENTS = 4
+private const val MAX_SEGMENTS = 3
 private const val MAX_SEGMENT_CHARS = 30
 
 /** Botón con la opción actual y flecha; al pulsarlo abre la lista, como el idioma en Tesla. */

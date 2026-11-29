@@ -23,6 +23,7 @@ import com.ts10.inspector.ui.AstraDashboardTheme
 import com.ts10.inspector.launcher.LauncherRuntime
 import com.ts10.inspector.launcher.HybridOverlayService
 import com.ts10.inspector.panel.PanelApplicationSession
+import com.ts10.inspector.media.MediaListenerAccess
 import com.ts10.inspector.panel.ExclusiveLauncherSession
 import com.ts10.inspector.settings.DriverProfilePreferences
 import com.ts10.inspector.vehicle.can.Esp32CanClient
@@ -132,6 +133,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         TelemetryLog.event("LAUNCHER", "onResume initializing=$initializing")
+        MediaListenerAccess.ensureConnected(applicationContext)
         reapplyStatusBarContrast()
         if (!initializing) {
             LauncherRuntime.reapplyQfPopupPreferences(this)

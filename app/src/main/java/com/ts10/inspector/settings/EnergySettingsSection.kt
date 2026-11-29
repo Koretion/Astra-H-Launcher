@@ -68,11 +68,8 @@ internal fun EnergySection(layout: LauncherLayout, width: Float, height: Float) 
     LazyColumn(modifier = Modifier.size(layout.dp(width), layout.dp(height))) {
         item { SectionHint(stringResource(R.string.energy_hint), layout) }
         item { SettingsCard(layout, width) {
-            Text(stringResource(R.string.energy_fuel_type), color = LocalDashboardColors.current.primary, fontSize = layout.sp(9), fontWeight = FontWeight.Bold)
             val fuelLabels = VehicleFuel.entries.associateWith { stringResource(it.text) }
-            Row(modifier = Modifier.padding(top = layout.dp(5))) {
-                SegmentedControl(VehicleFuel.entries, tracking.fuel, { fuelLabels.getValue(it) }, { FuelTrackingRepository.setFuel(it) }, layout, wrap = true)
-            }
+            OptionChoices(stringResource(R.string.energy_fuel_type), VehicleFuel.entries, tracking.fuel, { fuelLabels.getValue(it) }, { FuelTrackingRepository.setFuel(it) }, layout)
         } }
         item { SettingsCard(layout, width) {
             MetricRow(stringResource(R.string.energy_fuel), fuel.fuelLiters?.let { String.format(Locale.getDefault(), "%.1f L", it) } ?: obd.fuelPercent?.let { "$it %" } ?: stringResource(R.string.common_pending), fuel.fuelSource.text(), layout)
