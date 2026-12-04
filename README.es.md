@@ -29,34 +29,35 @@ Versión actual: **0.5.8** (`versionCode 69`). Cambios en [CHANGELOG.md](CHANGEL
 
 ## Capturas
 
-Tomadas en el emulador de Android, por eso no hay datos reales del vehículo (`--` / *Sin datos*).
+Tomadas en una TS10 real en un Opel Astra H. El mapa está difuminado y el nombre del conductor sustituido por privacidad.
 
 <p align="center">
-  <img src="docs/img/es/panel.png" alt="Las cuatro páginas del panel izquierdo: coche 3D, trayecto, autonomía y motor, presión de neumáticos">
+  <img src="docs/img/es/driving_full.jpg" alt="Circulando de noche: vista 3D del carril con límite de velocidad y señal de rotonda junto a la app de navegación">
 </p>
+<p align="center"><em>En marcha — vista 3D del carril junto a la app de navegación</em></p>
 
 <p align="center">
-  <img src="docs/img/es/driving.png" alt="Circulando: la carretera pasa bajo los botones y se difumina, en 3D claro, 3D oscuro y 2D">
+  <img src="docs/img/es/driving.jpg" alt="Panel izquierdo circulando: vehículos detectados en sus carriles, faros de noche, señal de rotonda con intermitente y cambio de carril">
 </p>
-<p align="center"><em>Circulando — 3D claro, 3D oscuro y 2D</em></p>
+<p align="center"><em>Circulando — vehículos detectados, tema de día y de noche, señales de OSM, intermitentes y cambio de carril</em></p>
 
 <p align="center">
-  <img src="docs/img/es/doors.png" alt="Parado: puerta izquierda, puerta derecha, maletero y capó abiertos en el coche 3D">
+  <img src="docs/img/es/doors.jpg" alt="Parado: puerta del conductor, maletero, maletero y puerta del copiloto, y capó abiertos en el coche 3D">
 </p>
 <p align="center"><em>Parado — puertas, maletero y capó siguen al coche</em></p>
 
 | | |
 | :---: | :---: |
-| <img src="docs/img/es/engine.png" alt="Ajustes de motor con el capó 3D abierto"> | <img src="docs/img/es/body.png" alt="Carrocería: puertas, maletero y capó"> |
-| Motor: el coche 3D abre el capó | Carrocería: puertas, maletero y capó |
-| <img src="docs/img/es/comfort.png" alt="Ajustes de confort con la vista 3D del interior"> | <img src="docs/img/es/tyres.png" alt="Presión de neumáticos con vista cenital del coche"> |
+| <img src="docs/img/es/engine.jpg" alt="Ajustes de motor con el capó 3D abierto"> | <img src="docs/img/es/body.jpg" alt="Carrocería: luces, llave y diagnóstico CAN"> |
+| Motor: el coche 3D abre el capó | Carrocería |
+| <img src="docs/img/es/comfort.jpg" alt="Ajustes de confort con la vista 3D del interior"> | <img src="docs/img/es/tyres.jpg" alt="Presión de neumáticos con vista cenital del coche"> |
 | Confort: vista del interior | Presión de neumáticos |
-| <img src="docs/img/es/dark_engine.png" alt="Ajustes de motor con tema oscuro"> | <img src="docs/img/es/dark_comfort.png" alt="Ajustes de confort con tema oscuro"> |
-| Tema oscuro | Tema oscuro |
-| <img src="docs/img/es/profiles.png" alt="Selección de conductor al arrancar"> | <img src="docs/img/es/apps.png" alt="Cajón de aplicaciones"> |
-| ¿Quién conduce?: perfiles de conductor | Cajón de aplicaciones |
-| <img src="docs/img/es/display.png" alt="Ajustes de pantalla: idioma, tema y vista 3D"> | |
-| Pantalla: idioma, tema y vista 3D | |
+| <img src="docs/img/es/fuel.jpg" alt="Combustible: historial de precio y avisador de batería"> | <img src="docs/img/es/display.jpg" alt="Ajustes de pantalla: idioma, tema, unidades y vista 3D"> |
+| Combustible | Pantalla: idioma, tema y unidades |
+| <img src="docs/img/es/dark_body.jpg" alt="Carrocería con tema oscuro"> | <img src="docs/img/es/dark_display.jpg" alt="Pantalla con tema oscuro: colores de carrocería y suelo 3D"> |
+| Tema oscuro | Tema oscuro: color del coche y del suelo 3D |
+| <img src="docs/img/es/apps.jpg" alt="Cajón de aplicaciones"> | |
+| Cajón de aplicaciones | |
 
 ## Qué ofrece
 

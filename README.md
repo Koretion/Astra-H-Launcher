@@ -29,34 +29,33 @@ Current version: **0.5.8** (`versionCode 69`). See [CHANGELOG.md](CHANGELOG.md).
 
 ## Screenshots
 
-Taken on the Android emulator, so there is no live vehicle data (`--` / *No data*).
+Taken on a real TS10 in an Opel Astra H. The map is blurred and the driver's name replaced for privacy.
 
 <p align="center">
-  <img src="docs/img/en/panel.png" alt="The four pages of the left panel: 3D car, trip, range and engine, tyre pressure">
+  <img src="docs/img/en/driving_full.jpg" alt="Driving at night: 3D lane view with speed limit and roundabout sign next to the navigation app">
 </p>
+<p align="center"><em>On the road — 3D lane view next to the navigation app</em></p>
 
 <p align="center">
-  <img src="docs/img/en/driving.png" alt="Driving: the road runs under the buttons and fades out, in 3D light, 3D dark and 2D">
+  <img src="docs/img/en/driving.jpg" alt="Left panel while driving: vehicles detected in their lanes, headlights at night, roundabout sign with turn signal and lane change">
 </p>
-<p align="center"><em>Driving — 3D light, 3D dark and 2D</em></p>
+<p align="center"><em>Driving — detected vehicles, day and night themes, OSM signs, turn signals and lane changes</em></p>
 
 <p align="center">
-  <img src="docs/img/en/doors.png" alt="Parked: left door, right door, boot and bonnet open on the 3D car">
+  <img src="docs/img/en/doors.jpg" alt="Parked: driver door, boot, boot and passenger door, and bonnet open on the 3D car">
 </p>
 <p align="center"><em>Parked — doors, boot and bonnet follow the car</em></p>
 
 | | |
 | :---: | :---: |
-| <img src="docs/img/en/engine.png" alt="Engine settings with the 3D bonnet open"> | <img src="docs/img/en/body.png" alt="Body: doors, boot and bonnet"> |
+| <img src="docs/img/en/engine.jpg" alt="Engine settings with the 3D bonnet open"> | <img src="docs/img/en/body.jpg" alt="Body: doors, boot and bonnet"> |
 | Engine — the 3D car opens the bonnet | Body — doors, boot and bonnet |
-| <img src="docs/img/en/comfort.png" alt="Comfort settings with the 3D interior view"> | <img src="docs/img/en/tyres.png" alt="Tyre pressure with top view of the car"> |
+| <img src="docs/img/en/comfort.jpg" alt="Comfort settings with the 3D interior view"> | <img src="docs/img/en/tyres.jpg" alt="Tyre pressure with top view of the car"> |
 | Comfort — interior view | Tyre pressure |
-| <img src="docs/img/en/dark_engine.png" alt="Engine settings in dark theme"> | <img src="docs/img/en/dark_comfort.png" alt="Comfort settings in dark theme"> |
-| Dark theme | Dark theme |
-| <img src="docs/img/en/profiles.png" alt="Driver selection at start-up"> | <img src="docs/img/en/apps.png" alt="App drawer"> |
-| Who is driving? — driver profiles | App drawer |
-| <img src="docs/img/en/display.png" alt="Display settings: language, theme and 3D view"> | |
-| Display — language, theme and 3D view | |
+| <img src="docs/img/en/fuel.jpg" alt="Fuel settings: fuel type, level and range"> | <img src="docs/img/en/display.jpg" alt="Display settings: language, theme, 3D view and body colour"> |
+| Fuel — level, range and consumption | Display — language, theme and car colour |
+| <img src="docs/img/en/apps.jpg" alt="App drawer"> | |
+| App drawer | |
 
 ## Features
 
