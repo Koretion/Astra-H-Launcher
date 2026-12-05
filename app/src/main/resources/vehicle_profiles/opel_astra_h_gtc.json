@@ -143,8 +143,11 @@
     {
       "bus": "SW", "id": "0x305", "exactLength": 7,
       "signals": [
-        { "name": "central_control_action", "type": "enum", "byte": 0, "length": 7,
-          "values": { "0x000000003A5100": "SPORT", "0x000000083B5100": "ESP" } }
+        { "name": "central_control_action", "type": "enum", "byte": 4,
+          "values": { "0x3A": "SPORT", "0x3B": "ESP" } },
+        { "name": "light_switch", "type": "enum", "byte": 2, "mask": "0xC0",
+          "values": { "0x00": "OFF", "0x40": "POSITION", "0xC0": "DIPPED" } },
+        { "name": "light_switch_auto", "type": "flag", "byte": 5, "mask": "0x10" }
       ]
     },
     {

@@ -78,6 +78,26 @@ class SwCanVehicleDecoderTest {
         assertEquals(SwCentralControlAction.SPORT, decoder.signals.centralControlAction)
         accept(0x305, 0x00, 0x00, 0x00, 0x08, 0x3B, 0x51, 0x00)
         assertEquals(SwCentralControlAction.ESP, decoder.signals.centralControlAction)
+        // SPORT con las luces de posición puestas: el resto de la trama no debe impedirlo.
+        accept(0x305, 0x00, 0x00, 0x40, 0x00, 0x3A, 0x41, 0x00)
+        assertEquals(SwCentralControlAction.SPORT, decoder.signals.centralControlAction)
+    }
+
+    @Test
+    fun `decodes the rotary light switch and AUTO from 0x305`() {
+        // Secuencia real del 05-dic: AUTO, OFF, posición, cruce, posición, OFF, AUTO.
+        accept(0x305, 0x00, 0x00, 0x00, 0x00, 0x10, 0x50, 0x00)
+        assertEquals(SwLightSwitch.OFF, decoder.signals.lightSwitch)
+        assertEquals(true, decoder.signals.lightSwitchAuto)
+        accept(0x305, 0x00, 0x00, 0x00, 0x00, 0x10, 0x40, 0x00)
+        assertEquals(false, decoder.signals.lightSwitchAuto)
+        accept(0x305, 0x00, 0x00, 0x40, 0x00, 0x10, 0x40, 0x00)
+        assertEquals(SwLightSwitch.POSITION, decoder.signals.lightSwitch)
+        accept(0x305, 0x00, 0x00, 0xC0, 0x00, 0x10, 0x40, 0x00)
+        assertEquals(SwLightSwitch.DIPPED, decoder.signals.lightSwitch)
+        accept(0x305, 0x00, 0x00, 0x00, 0x00, 0x10, 0x40, 0x00)
+        assertEquals(SwLightSwitch.OFF, decoder.signals.lightSwitch)
+        assertEquals(null, decoder.signals.centralControlAction)
     }
 
     @Test

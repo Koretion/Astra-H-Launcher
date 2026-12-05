@@ -51,7 +51,6 @@ private val FORWARD_GEAR_RATIOS = listOf(
     GearRatio(3, 48f),
     GearRatio(4, 37f),
     GearRatio(5, 30f),
-    GearRatio(6, 24f),
 )
 
 private const val MIN_COUPLED_RPM = 700
@@ -61,4 +60,5 @@ internal const val TACHOMETER_MAX_RPM = 7_000f
 private const val MIN_COUPLED_SPEED_KMH = 7f
 private const val MAX_RATIO_ERROR = 0.115f
 private const val ECONOMIC_UPSHIFT_RPM = 2_100
-private const val TOP_GEAR = 6
+// Caja manual de 5 marchas más marcha atrás.
+private const val TOP_GEAR = 5

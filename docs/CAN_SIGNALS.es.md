@@ -78,7 +78,7 @@ Decodificador: `can/SwCanVehicleDecoder.kt`.
 | `0x115` | `b0 & 0x02` (DLC 1) | 1 = pisado | Embrague | Confirmado |
 | `0x115` | `b0` completo | `0x04`/`0x08` parecen contactos de freno redundantes | Contactos de pedal (bruto) | Candidato |
 | `0x135` | `BC 00 EA A1` / `7C 00 EA A1` (DLC 4) | Pulso de cierre / apertura | Orden del cierre centralizado | Confirmado |
-| `0x160` | `b1 = 0x10` / `0x40` | Abriendo / cerrando; no siempre indica el lado | Orden de elevalunas | Confirmado |
+| `0x160` | `b1 = 0x10` / `0x40` | Abriendo / cerrando, según foros; en este coche solo se ha visto `01 00 9D 14`, una vez por log, y nunca con los interruptores de las puertas | Orden de elevalunas | No observado |
 | `0x175` | `b0 & 0x08` (tirar) o `& 0x20` (empujar) | 1 = activa | Palanca de luz larga | Confirmado |
 | `0x175` | `b1` | `00` parado, `A0`/`B0`/`D0` velocidad 1/2/3, `AA` lavado | Limpiaparabrisas | Confirmado |
 | `0x190` | `b2..4` | `uint24 / 64` km | Cuentakilómetros (respaldo de HS `0x4A0`) | Confirmado |
@@ -88,8 +88,10 @@ Decodificador: `can/SwCanVehicleDecoder.kt`.
 | `0x230` | Trama completa `05 00 00 00 00 09 00` | Cerrado (`00 …` abierto); se repite cada ~1,5 s | Estado del cierre centralizado | Confirmado |
 | `0x260` | `b0..2` | `25 43 7F` izq., `3A 43 7F` dcha., `1F 43 7F` emergencia, `00 00 00` apagado | Destellos efectivos | Confirmado |
 | `0x260` | `3A 21 7C` cada ~320 ms | Hiperparpadeo | Fallo del intermitente trasero derecho | Confirmado |
-| `0x305` | `00 00 00 08 3B 51 00` | Pulsación | Botón ESP | Confirmado |
-| `0x305` | `00 00 00 00 3A 51 00` | Pulsación; falta repetir activar/desactivar | Botón SPORT | Provisional |
+| `0x305` | `b4 = 0x3B` (`00 00 00 08 3B 51 00`) | Pulsación; el resto de bytes depende de las luces | Botón ESP | Confirmado |
+| `0x305` | `b4 = 0x3A` (`00 00 00 00 3A 51 00`) | Pulsación; falta repetir activar/desactivar | Botón SPORT | Provisional |
+| `0x305` | `b2 & 0xC0` | `0x00` apagado, `0x40` posición, `0xC0` cruce | Mando giratorio de luces | Confirmado (05-dic) |
+| `0x305` | `b5 & 0x10` | 1 = AUTO | Mando de luces en AUTO | Confirmado (05-dic) |
 | `0x305` | `b2 & 0x20` / `b2 & 0x10` | Pulsación | Botón antiniebla delantero / trasero | Provisional (no se usa) |
 | `0x350` | `b0 & 0x20` | 1 = encendidos | Antinieblas delanteros | Confirmado |
 | `0x360` | `b2 & 0x40` | 1 = pisado | Freno de servicio | Confirmado |

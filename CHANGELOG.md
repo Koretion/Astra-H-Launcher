@@ -5,6 +5,24 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.13 — 2026-12-05
+
+Versión Android: `versionCode 74`, `versionName 0.5.13`.
+
+- Ajustes › Pantalla: el círculo arcoíris ya no cierra el launcher al abrir la paleta de color
+  desde la ventana superpuesta (pendiente de probar en la radio).
+- Coche 3D: con el maletero abierto, abrir otra puerta ya no hace que la cámara amague un giro.
+  El CAN Box QF no informa del maletero y su paquete de puertas lo daba por cerrado un instante;
+  ahora, si el ESP32 lee las puertas por SW-CAN, sus datos mandan (pendiente de probar en el coche).
+- Luces: el mando giratorio se lee por SW-CAN `0x305` (apagado, posición, cruce y AUTO). Con solo
+  las de posición, el coche 3D ya no dibuja el haz de cruce.
+- Los botones SPORT y ESP se reconocen también con las luces encendidas.
+- Indicador de marcha en la escena de carretera: una palanca en H de 5 marchas, abajo a la
+  derecha, resalta la marcha estimada; con embrague, parado o relación dudosa queda en punto
+  muerto. El estimador pasa de 6 a 5 marchas, las de la caja del Astra H.
+- La próxima señal de OSM va debajo del límite de velocidad, en la misma columna que el volante,
+  en vez de a su derecha.
+
 ## 0.5.12 — 2026-11-29
 
 Versión Android: `versionCode 73`, `versionName 0.5.12`.

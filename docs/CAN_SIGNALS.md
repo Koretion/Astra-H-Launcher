@@ -78,7 +78,7 @@ Decoder: `can/SwCanVehicleDecoder.kt`.
 | `0x115` | `b0 & 0x02` (DLC 1) | 1 = pressed | Clutch | Confirmed |
 | `0x115` | Whole `b0` | `0x04`/`0x08` look like redundant brake contacts | Pedal contacts (raw) | Candidate |
 | `0x135` | `BC 00 EA A1` / `7C 00 EA A1` (DLC 4) | Lock / unlock pulse | Central locking command | Confirmed |
-| `0x160` | `b1 = 0x10` / `0x40` | Opening / closing; does not always tell the side | Power window command | Confirmed |
+| `0x160` | `b1 = 0x10` / `0x40` | Opening / closing, according to forums; this car has only ever sent `01 00 9D 14`, once per log, and never with the door switches | Power window command | Not observed |
 | `0x175` | `b0 & 0x08` (pull) or `& 0x20` (push) | 1 = active | High beam stalk | Confirmed |
 | `0x175` | `b1` | `00` off, `A0`/`B0`/`D0` speed 1/2/3, `AA` washer | Wipers | Confirmed |
 | `0x190` | `b2..4` | `uint24 / 64` km | Odometer (fallback for HS `0x4A0`) | Confirmed |
@@ -88,8 +88,10 @@ Decoder: `can/SwCanVehicleDecoder.kt`.
 | `0x230` | Whole frame `05 00 00 00 00 09 00` | Locked (`00 …` unlocked); repeated every ~1.5 s | Central locking state | Confirmed |
 | `0x260` | `b0..2` | `25 43 7F` left, `3A 43 7F` right, `1F 43 7F` hazard, `00 00 00` off | Actual indicator flashes | Confirmed |
 | `0x260` | `3A 21 7C` every ~320 ms | Hyperflash | Right rear indicator failure | Confirmed |
-| `0x305` | `00 00 00 08 3B 51 00` | Press | ESP button | Confirmed |
-| `0x305` | `00 00 00 00 3A 51 00` | Press; on/off test still to be repeated | SPORT button | Provisional |
+| `0x305` | `b4 = 0x3B` (`00 00 00 08 3B 51 00`) | Press; the other bytes depend on the lights | ESP button | Confirmed |
+| `0x305` | `b4 = 0x3A` (`00 00 00 00 3A 51 00`) | Press; on/off test still to be repeated | SPORT button | Provisional |
+| `0x305` | `b2 & 0xC0` | `0x00` off, `0x40` position, `0xC0` dipped | Rotary light switch | Confirmed (Dec 5) |
+| `0x305` | `b5 & 0x10` | 1 = AUTO | Light switch in AUTO | Confirmed (Dec 5) |
 | `0x305` | `b2 & 0x20` / `b2 & 0x10` | Press | Front / rear fog light button | Provisional (unused) |
 | `0x350` | `b0 & 0x20` | 1 = on | Front fog lights | Confirmed |
 | `0x360` | `b2 & 0x40` | 1 = pressed | Service brake | Confirmed |

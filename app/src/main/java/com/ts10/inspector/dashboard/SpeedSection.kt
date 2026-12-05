@@ -76,18 +76,19 @@ internal fun RuntimeSpeed(
     val parked3d = hideSpeedLimitWhenParked && parkedView
     val showLimit = showSpeedLimit && speedLimit != null && !parked3d
     if (showLimit) SpeedLimitSign(formats.speedLimit(speedLimit!!), layout)
-    // La próxima señal de OSM (o la de la rotonda en la que se está) va en el hueco del límite o a
-    // su derecha si lo hay. Las anticipadas llevan la distancia debajo.
+    // La próxima señal de OSM (o la de la rotonda en la que se está) va en el hueco del límite o
+    // debajo de él si lo hay, en la misma columna que el volante. Las anticipadas llevan la
+    // distancia debajo.
     val osmRoad by OsmRoadContextProvider.state.collectAsStateWithLifecycle()
     val road = osmRoad.road
     if (showSpeedLimit && !parked3d && road != null) {
-        val x = if (showLimit) 66f else 18f
+        val y = if (showLimit) EXTRA_SIGN_BELOW_LIMIT_Y else SIGN_Y
         val upcoming = road.upcoming
         val distance = upcoming?.let { liveDistanceText(it, formats.imperial) }
         when {
             upcoming != null && distance != null ->
-                UpcomingRoadSign(upcoming.kind, distance, layout, x, foreground)
-            road.isRoundabout || upcoming?.kind == RoadFeatureKind.ROUNDABOUT -> RoundaboutSign(layout, x)
+                UpcomingRoadSign(upcoming.kind, distance, layout, y, foreground)
+            road.isRoundabout || upcoming?.kind == RoadFeatureKind.ROUNDABOUT -> RoundaboutSign(layout, y)
         }
     }
 }
@@ -117,17 +118,24 @@ private fun liveDistanceText(feature: UpcomingRoadFeature, imperial: Boolean): S
 
 private const val LIVE_DISTANCE_INTERVAL_MS = 200L
 
+// Columna de señales: límite arriba y la señal extra debajo (con su distancia), por encima del
+// volante, que empieza en y = 300.
+private const val SIGN_X = 18f
+private const val SIGN_Y = 169f
+private const val EXTRA_SIGN_BELOW_LIMIT_Y = 217f
+private const val SIGN_SIZE = 43f
+
 @Composable
 private fun UpcomingRoadSign(
     kind: RoadFeatureKind,
     distance: String,
     layout: LauncherLayout,
-    x: Float,
+    y: Float,
     foreground: Color,
 ) {
     val description = stringResource(roadFeatureDescription(kind))
     Box(
-        Modifier.offset(layout.dp(x), layout.dp(169)).size(layout.dp(43))
+        Modifier.offset(layout.dp(SIGN_X), layout.dp(y)).size(layout.dp(SIGN_SIZE))
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
@@ -143,7 +151,7 @@ private fun UpcomingRoadSign(
         lineHeight = layout.sp(11),
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
-        modifier = Modifier.offset(layout.dp(x - 6), layout.dp(213)).size(layout.dp(55), layout.dp(12)),
+        modifier = Modifier.offset(layout.dp(SIGN_X - 6), layout.dp(y + SIGN_SIZE + 1)).size(layout.dp(55), layout.dp(12)),
     )
 }
 
@@ -276,10 +284,10 @@ private fun regularPolygon(center: Offset, radius: Float, sides: Int, startDegre
 
 /** Señal azul de rotonda (sentido antihorario, circulación por la derecha). */
 @Composable
-private fun RoundaboutSign(layout: LauncherLayout, x: Float) {
+private fun RoundaboutSign(layout: LauncherLayout, y: Float) {
     val description = stringResource(R.string.road_roundabout)
     Canvas(
-        Modifier.offset(layout.dp(x), layout.dp(169)).size(layout.dp(43))
+        Modifier.offset(layout.dp(SIGN_X), layout.dp(y)).size(layout.dp(SIGN_SIZE))
             .semantics { contentDescription = description },
     ) {
         val radius = size.minDimension / 2f
@@ -408,7 +416,7 @@ private fun Speed(state: SpeedUiState, formats: DisplayFormats, layout: Launcher
 @Composable
 private fun SpeedLimitSign(limit: Int, layout: LauncherLayout) {
     Box(
-        modifier = Modifier.offset(layout.dp(18), layout.dp(169)).size(layout.dp(43))
+        modifier = Modifier.offset(layout.dp(SIGN_X), layout.dp(SIGN_Y)).size(layout.dp(SIGN_SIZE))
             .background(Color.White, CircleShape).border(layout.dp(4), Color(0xFFD71920), CircleShape),
         contentAlignment = Alignment.Center,
     ) {

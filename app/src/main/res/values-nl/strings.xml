@@ -106,6 +106,7 @@
     <string name="profile_active">Actief profiel</string>
     <string name="profile_applies_hint">Thema, taal, autokleur en zoom worden toegepast. De gekoppelde telefoon wordt herkend aan zijn Bluetooth-adres; het afdwingen van de verbinding hangt af van het QF-systeem.</string>
     <string name="road_steering_angle">Stuurhoek</string>
+    <string name="road_gear_indicator">Ingeschakelde versnelling</string>
     <string name="road_roundabout">Rotonde</string>
     <string name="road_sign_stop">Stopbord verderop</string>
     <string name="road_sign_give_way">Voorrang verlenen verderop</string>

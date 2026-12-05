@@ -62,6 +62,7 @@ internal object Esp32CanClient {
     private var swBodyUpdatedElapsedMs = 0L
     private var swTurnUpdatedElapsedMs = 0L
     private var swHandbrakeUpdatedElapsedMs = 0L
+    private var swLightSwitchUpdatedElapsedMs = 0L
     private var lightingUpdatedElapsedMs = 0L
     private var msMotionUpdatedElapsedMs = 0L
     private var msClimateUpdatedElapsedMs = 0L
@@ -481,6 +482,7 @@ internal object Esp32CanClient {
                 if (profile.carries(frame, CanSignals.DRIVER_DOOR_OPEN)) swBodyUpdatedElapsedMs = now
                 if (profile.carries(frame, CanSignals.TURN_LAMPS)) swTurnUpdatedElapsedMs = now
                 if (profile.carries(frame, CanSignals.HANDBRAKE)) swHandbrakeUpdatedElapsedMs = now
+                if (profile.carries(frame, CanSignals.LIGHT_SWITCH)) swLightSwitchUpdatedElapsedMs = now
             }
             Esp32CanBus.MS_CAN -> if (profile.carries(frame, CanSignals.EXTERIOR_LIGHTS_ON)) lightingUpdatedElapsedMs = now
             Esp32CanBus.UNKNOWN -> Unit
@@ -551,6 +553,9 @@ internal object Esp32CanClient {
             swIgnitionKeyIndex = swSignals.ignitionKeyIndex,
             swFrontFogOn = swSignals.frontFogOn,
             swRearFogOn = swSignals.rearFogOn,
+            swLightSwitch = swSignals.lightSwitch,
+            swLightSwitchAuto = swSignals.lightSwitchAuto,
+            swLightSwitchUpdatedElapsedMs = swLightSwitchUpdatedElapsedMs,
             hsWheelSpeedUpdatedElapsedMs = wheelSpeedUpdatedElapsedMs,
             hsVehicleSpeedUpdatedElapsedMs = vehicleSpeedUpdatedElapsedMs,
             hsBodyDynamicsUpdatedElapsedMs = bodyDynamicsUpdatedElapsedMs,
@@ -625,6 +630,8 @@ internal object Esp32CanClient {
             swIgnitionKeyIndex = null,
             swFrontFogOn = null,
             swRearFogOn = null,
+            swLightSwitch = null,
+            swLightSwitchAuto = null,
             msExteriorLightsOn = null,
             msVehicleSpeedKmh = null,
             msEngineRpm = null,

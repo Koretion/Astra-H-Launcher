@@ -107,6 +107,7 @@
     <string name="profile_active">Active profile</string>
     <string name="profile_applies_hint">Theme, language, car colour and zoom are applied. The linked phone is identified by its Bluetooth address; forced reconnection depends on the QF system.</string>
     <string name="road_steering_angle">Steering angle</string>
+    <string name="road_gear_indicator">Selected gear</string>
     <string name="road_roundabout">Roundabout</string>
     <string name="road_sign_stop">Stop sign ahead</string>
     <string name="road_sign_give_way">Give way ahead</string>

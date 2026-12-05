@@ -12,7 +12,8 @@ class ManualGearEstimatorTest {
         assertEquals(2, estimateManualGear(1_480, 20f, false, false))
         assertEquals(3, estimateManualGear(1_920, 40f, false, false))
         assertEquals(5, estimateManualGear(2_100, 70f, false, false))
-        assertEquals(6, estimateManualGear(1_920, 80f, false, false))
+        assertEquals(5, estimateManualGear(2_400, 80f, false, false))
+        assertNull(estimateManualGear(1_920, 80f, false, false))
     }
 
     @Test fun `does not invent a forward gear while clutch slips or ratio is implausible`() {
@@ -28,7 +29,7 @@ class ManualGearEstimatorTest {
     @Test fun `economic recommendation excludes top gear`() {
         assertTrue(shouldRecommendEconomicUpshift(2_100, 3))
         assertFalse(shouldRecommendEconomicUpshift(2_099, 3))
-        assertFalse(shouldRecommendEconomicUpshift(2_400, 6))
+        assertFalse(shouldRecommendEconomicUpshift(2_400, 5))
         assertFalse(shouldRecommendEconomicUpshift(2_400, null))
     }
 

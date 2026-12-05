@@ -40,6 +40,8 @@ internal object CanSignals {
     const val IGNITION_KEY_INDEX = "ignition_key_index"
     const val OUTDOOR_TEMPERATURE_C = "outdoor_temperature_c"
     const val BATTERY_VOLTAGE = "battery_voltage"
+    const val LIGHT_SWITCH = "light_switch"
+    const val LIGHT_SWITCH_AUTO = "light_switch_auto"
 
     const val CLIMATE_ISOTP_DECODER = "gm_climate_isotp"
 
@@ -50,6 +52,6 @@ internal object CanSignals {
         CLUTCH, PEDAL_SWITCH_RAW, CENTRAL_LOCK_ACTION, WINDOW_ACTION, HIGH_BEAM_REQUEST, WIPER_MODE,
         DRIVER_DOOR_OPEN, PASSENGER_DOOR_OPEN, TRUNK_OPEN, CENTRAL_LOCKED, TURN_LAMPS,
         CENTRAL_CONTROL_ACTION, FRONT_FOG, REAR_FOG, SERVICE_BRAKE, IGNITION_KEY_INDEX,
-        OUTDOOR_TEMPERATURE_C, BATTERY_VOLTAGE,
+        OUTDOOR_TEMPERATURE_C, BATTERY_VOLTAGE, LIGHT_SWITCH, LIGHT_SWITCH_AUTO,
     )
 }

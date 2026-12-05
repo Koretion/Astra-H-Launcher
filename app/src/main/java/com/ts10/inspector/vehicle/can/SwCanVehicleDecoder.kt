@@ -32,6 +32,13 @@ internal enum class SwCentralControlAction(val label: String, @StringRes val tex
     ESP("ESP button", R.string.control_esp),
 }
 
+/** Posición del mando giratorio de luces (SW `0x305` byte 2); AUTO va aparte, en el byte 5. */
+internal enum class SwLightSwitch(val label: String) {
+    OFF("Off"),
+    POSITION("Position lights"),
+    DIPPED("Dipped beam"),
+}
+
 internal enum class SwLampFault(val label: String, @StringRes val text: Int) {
     RIGHT_INDICATOR("Right indicator: open circuit or failed bulb", R.string.lamp_fault_right_indicator),
 }
@@ -61,6 +68,8 @@ internal data class SwCanVehicleSignals(
     val ignitionKeyIndex: Int? = null,
     val frontFogOn: Boolean? = null,
     val rearFogOn: Boolean? = null,
+    val lightSwitch: SwLightSwitch? = null,
+    val lightSwitchAuto: Boolean? = null,
 )
 
 /**
@@ -108,6 +117,8 @@ internal class SwCanVehicleDecoder(profile: VehicleCanProfile = VehicleCanProfil
             ignitionKeyIndex = decoded.int(CanSignals.IGNITION_KEY_INDEX, current.ignitionKeyIndex),
             frontFogOn = decoded.flag(CanSignals.FRONT_FOG, current.frontFogOn),
             rearFogOn = decoded.flag(CanSignals.REAR_FOG, current.rearFogOn),
+            lightSwitch = decoded.enumOr(CanSignals.LIGHT_SWITCH, current.lightSwitch),
+            lightSwitchAuto = decoded.flag(CanSignals.LIGHT_SWITCH_AUTO, current.lightSwitchAuto),
         )
         next = when (decoded.label(CanSignals.TURN_LAMPS)) {
             "LEFT" -> next.copy(leftIndicator = true, rightIndicator = false, hazard = false)

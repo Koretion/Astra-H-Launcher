@@ -106,6 +106,7 @@
     <string name="profile_active">Aktives Profil</string>
     <string name="profile_applies_hint">Design, Sprache, Fahrzeugfarbe und Zoom werden übernommen. Das zugeordnete Telefon wird über seine Bluetooth-Adresse erkannt; das erzwungene Neuverbinden hängt vom QF-System ab.</string>
     <string name="road_steering_angle">Lenkwinkel</string>
+    <string name="road_gear_indicator">Eingelegter Gang</string>
     <string name="road_roundabout">Kreisverkehr</string>
     <string name="road_sign_stop">Stoppschild voraus</string>
     <string name="road_sign_give_way">Vorfahrt gewähren voraus</string>

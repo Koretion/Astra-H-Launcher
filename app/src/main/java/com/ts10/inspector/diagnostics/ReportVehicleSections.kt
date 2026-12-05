@@ -81,6 +81,8 @@ internal fun StringBuilder.appendEsp32CanRawUsbSection(context: Context) {
     field("SW wipers 0x175", esp32Can.swWiperMode?.label ?: "--")
     field("SW last window action 0x160", esp32Can.swWindowAction?.label ?: "--")
     field("SW central controls 0x305", esp32Can.swCentralControlAction?.label ?: "--")
+    field("SW light switch 0x305", esp32Can.swLightSwitch?.label ?: "--")
+    field("SW light switch AUTO 0x305", esp32Can.swLightSwitchAuto ?: "--")
     field("SW odometer 0x190", esp32Can.swOdometerKm?.let { "%.3f km".format(Locale.US, it) } ?: "--")
     field("SW fuel raw 0x375 byte 1", esp32Can.swFuelRawByte?.let { "0x%02X".format(it) } ?: "--")
     field("SW outdoor temperature 0x445", esp32Can.swOutdoorTemperatureCelsius?.let { "%.1f C".format(Locale.US, it) } ?: "--")

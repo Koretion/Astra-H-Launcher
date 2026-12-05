@@ -316,13 +316,16 @@ internal object QfCanBoxDecoder {
                 bonnet = boolLabel(doors and 0x04 != 0),
             )
         }
+        // With fresh SW-CAN doors the ESP32 wins: this box never sets the boot bit, so every door
+        // packet closed the open boot until the next ESP32 update and the 3D camera swung.
+        val directDoors = VehicleStateFusion.directCanBodyFreshness().doors
         LauncherStore.state.update {
             it.copy(
-                frontLeftDoorOpen = doors and 0x80 != 0,
-                frontRightDoorOpen = doors and 0x40 != 0,
+                frontLeftDoorOpen = if (directDoors) it.frontLeftDoorOpen else doors and 0x80 != 0,
+                frontRightDoorOpen = if (directDoors) it.frontRightDoorOpen else doors and 0x40 != 0,
                 rearLeftDoorOpen = doors and 0x20 != 0,
                 rearRightDoorOpen = doors and 0x10 != 0,
-                trunkOpen = doors and 0x08 != 0,
+                trunkOpen = if (directDoors) it.trunkOpen else doors and 0x08 != 0,
                 bonnetOpen = doors and 0x04 != 0,
             )
         }

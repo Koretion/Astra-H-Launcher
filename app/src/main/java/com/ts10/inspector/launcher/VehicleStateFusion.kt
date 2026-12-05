@@ -6,6 +6,7 @@ import com.ts10.inspector.settings.DriverProfilePreferences
 import com.ts10.inspector.vehicle.SpeedWarningController
 import com.ts10.inspector.vehicle.can.Esp32CanClient
 import com.ts10.inspector.vehicle.can.Esp32CanState
+import com.ts10.inspector.vehicle.can.SwLightSwitch
 import com.ts10.inspector.vehicle.obd.Obd2Client
 import com.ts10.inspector.vehicle.obd.ObdConnectionState
 import com.ts10.inspector.vehicle.resolveVehicleSpeed
@@ -24,6 +25,8 @@ internal data class DirectCanBodyFreshness(
     val exteriorLights: Boolean,
     val highBeam: Boolean,
     val handbrake: Boolean,
+    /** SW-CAN 0x230: driver door, passenger door and boot. */
+    val doors: Boolean = false,
 )
 
 internal object VehicleStateFusion {
@@ -61,6 +64,7 @@ internal object VehicleStateFusion {
             highBeam = dynamics,
             handbrake = (can.swHandbrake != null && fresh(can.swHandbrakeUpdatedElapsedMs)) ||
                 (can.hsHandbrake != null && fresh(can.hsHandbrakeUpdatedElapsedMs)),
+            doors = can.swDriverDoorOpen != null && fresh(can.swBodyUpdatedElapsedMs),
         )
     }
 
@@ -141,6 +145,11 @@ internal object VehicleStateFusion {
                     now - can.swHandbrakeUpdatedElapsedMs <= DIRECT_CAN_TIMEOUT_MS
                 val lightingFresh = can.connected &&
                     now - can.msLightingUpdatedElapsedMs <= DIRECT_CAN_TIMEOUT_MS
+                // MS 0x450 solo dice "luces encendidas"; el mando (SW 0x305, cada ~1,4 s) separa
+                // posición de cruce. En AUTO el coche enciende el cruce.
+                val positionOnly = can.connected &&
+                    now - can.swLightSwitchUpdatedElapsedMs <= LIGHT_SWITCH_TIMEOUT_MS &&
+                    can.swLightSwitch == SwLightSwitch.POSITION && can.swLightSwitchAuto != true
                 LauncherStore.state.update { current ->
                     current.copy(
                         leftBlinker = when {
@@ -154,7 +163,7 @@ internal object VehicleStateFusion {
                             else -> current.rightBlinker
                         },
                         hazard = if (swTurnFresh) can.swHazard else current.hazard,
-                        headlights = if (lightingFresh) can.msExteriorLightsOn == true else current.headlights,
+                        headlights = if (lightingFresh) can.msExteriorLightsOn == true && !positionOnly else current.headlights,
                         positionLights = if (lightingFresh) can.msExteriorLightsOn == true else current.positionLights,
                         highBeam = if (dynamicsFresh) can.hsHighBeam else current.highBeam,
                         handbrake = when {
@@ -238,4 +247,5 @@ internal object VehicleStateFusion {
     private const val CAN_SPEED_TIMEOUT_MS = 3_000L
     private const val OBD_SPEED_TIMEOUT_MS = 4_000L
     private const val MAX_CAN_SPEED_KMH = 320
+    private const val LIGHT_SWITCH_TIMEOUT_MS = 5_000L
 }
