@@ -20,6 +20,9 @@ internal data class TrackingSession(
     val maxSpeedKmh: Float,
     val driverProfileId: String?,
     val driverProfileName: String?,
+    /** Combustible integrado del caudal CAN y la distancia en la que hubo dato de caudal. */
+    val fuelUsedLiters: Double = 0.0,
+    val fuelDistanceKm: Double = 0.0,
 )
 
 internal data class TrackingPoint(
@@ -394,6 +397,8 @@ internal class TrackingDatabase(context: Context) :
         maxSpeedKmh = float("max_speed_kmh"),
         driverProfileId = nullableString("driver_profile_id"),
         driverProfileName = nullableString("driver_profile_name"),
+        fuelUsedLiters = double("fuel_used_l"),
+        fuelDistanceKm = double("fuel_distance_km"),
     )
 
     private fun Cursor.toPoint() = StoredPoint(

@@ -530,6 +530,10 @@ object VehicleTripTracker {
         .put("driver_profile_name", session.driverProfileName ?: "Unassigned")
         .put("uploaded_utc", utcNow())
         .put("start_utc", session.startUtc)
+        // En cada envío, no solo al cerrar: si el script cierra la sesión por inactividad
+        // también tiene el combustible para el resumen de Telegram.
+        .put("fuel_used_l", round(session.fuelUsedLiters, 3))
+        .put("fuel_distance_km", round(session.fuelDistanceKm, 3))
 
     private fun postJson(endpoint: String, payload: JSONObject): JSONObject {
         require(endpoint.startsWith("https://")) { "The Apps Script URL must use HTTPS" }

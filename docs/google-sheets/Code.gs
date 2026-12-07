@@ -63,7 +63,7 @@ const SESSION_HEADERS = [
   'anomaly_count', 'duration_s', 'moving_duration_s', 'stopped_duration_s', 'unknown_duration_s', 'average_speed_kmh',
   'moving_average_speed_kmh', 'max_speed_observed_kmh', 'max_speed_confirmed_kmh',
   'stop_count', 'key_points_count', 'track_quality', 'driver_profile_id',
-  'driver_profile_name'
+  'driver_profile_name', 'fuel_used_l', 'fuel_distance_km'
 ];
 const BATCH_HEADERS = [
   'batch_key', 'rx_utc', 'device_id', 'session_id', 'batch_uid', 'point_count'
@@ -309,6 +309,12 @@ function doPost(e) {
       driver_profile_id: String(body.driver_profile_id || '').trim(),
       driver_profile_name: String(body.driver_profile_name || '').trim(),
     };
+    // Versiones de la app sin combustible no lo envían: no se borra lo que hubiera.
+    const fuel = bodyFuel_(body);
+    if (fuel) {
+      sessionData.fuel_used_l = fuel.usedLiters;
+      sessionData.fuel_distance_km = fuel.distanceKm;
+    }
 
     const sessionRow = upsertSessionRowByHeaders(sessionsSheet, sessionData);
 
@@ -425,6 +431,7 @@ function doPost(e) {
           distanceKm: distanceKmComputed,
           pointsCount: analysis.validPointsCount,
           maxSpeedKmh: maxSpeedKmhComputed,
+          fuel,
           closeReason: String(sessionData.close_reason || ''),
           stopCount: analysis.stopCount,
           stopDurationSec: analysis.stoppedDurationSec,
@@ -566,6 +573,7 @@ function closeStaleOpenSessions() {
           distanceKm,
           pointsCount: analysis.validPointsCount,
           maxSpeedKmh,
+          fuel: rowFuel_(rows[i], headerMap),
           closeReason: 'stale_timeout',
           stopCount: analysis.stopCount,
           stopDurationSec: analysis.stoppedDurationSec,
@@ -779,6 +787,7 @@ function sendLatestSessionSummaryV4() {
     startUtc: String(row[map.start_utc - 1] || ''),
     endUtc: String(row[map.end_utc - 1] || ''),
     closeReason: String(row[map.close_reason - 1] || ''),
+    fuel: rowFuel_(row, map),
     track: analysis.track,
     analysis,
     mapsUrl,
@@ -1952,6 +1961,8 @@ function buildTelegramSessionMessage_(ev) {
   if (analysis.maxSpeedObservedKmh > analysis.maxSpeedConfirmedKmh + 0.1) {
     lines.push(`Pico aislado descartado: ${formatNumberEs_(analysis.maxSpeedObservedKmh, 1)} km/h`);
   }
+  const fuelLines = buildFuelLines_(ev.fuel, analysis.distanceKm);
+  for (let i = 0; i < fuelLines.length; i++) lines.push(fuelLines[i]);
   lines.push('');
   lines.push(`Puntos GPS: ${analysis.validPointsCount} válidos de ${analysis.rawPointsCount}`);
   lines.push(`Descartados: ${analysis.rejectedPointsCount} · Anomalías: ${analysis.anomalyCount} · Huecos: ${analysis.gapCount}`);
@@ -2286,6 +2297,49 @@ function scriptNumber_(name, fallback) {
   const parsed = Number(scriptProperty_(name, String(fallback)));
   return isFinite(parsed) ? parsed : fallback;
 }
+
+/** Combustible enviado por la app (caudal CAN integrado); null si esta versión no lo envía. */
+function bodyFuel_(body) {
+  if (!body || body.fuel_used_l === undefined || body.fuel_used_l === null || body.fuel_used_l === '') return null;
+  return {
+    usedLiters: Math.max(0, finiteNumber_(body.fuel_used_l, 0)),
+    distanceKm: Math.max(0, finiteNumber_(body.fuel_distance_km, 0)),
+  };
+}
+
+function rowFuel_(row, headerMap) {
+  if (!row || !headerMap || !headerMap.fuel_used_l) return null;
+  const raw = row[headerMap.fuel_used_l - 1];
+  if (raw === '' || raw === null || raw === undefined) return null;
+  return {
+    usedLiters: Math.max(0, finiteNumber_(raw, 0)),
+    distanceKm: headerMap.fuel_distance_km ? Math.max(0, finiteNumber_(row[headerMap.fuel_distance_km - 1], 0)) : 0,
+  };
+}
+
+/**
+ * Litros gastados y consumo medio. El consumo se calcula sobre la distancia con dato de caudal;
+ * si ese dato faltó en parte del trayecto, los litros se quedan cortos y se indica la cobertura.
+ */
+function buildFuelLines_(fuel, distanceKm) {
+  if (!fuel || !(fuel.usedLiters > 0)) return [];
+  const lines = [`Combustible gastado: ${formatNumberEs_(fuel.usedLiters, 2)} L`];
+  if (fuel.distanceKm >= FUEL_MIN_CONSUMPTION_KM) {
+    const per100 = fuel.usedLiters * 100 / fuel.distanceKm;
+    if (isFinite(per100) && per100 > 0 && per100 < 100) {
+      lines.push(`Consumo medio: ${formatNumberEs_(per100, 1)} L/100 km`);
+    }
+  }
+  const total = finiteNumber_(distanceKm, 0);
+  if (total > 0 && fuel.distanceKm < total * FUEL_FULL_COVERAGE) {
+    const coverage = Math.max(0, Math.min(100, Math.round(fuel.distanceKm * 100 / total)));
+    lines.push(`Caudal de combustible medido en el ${coverage} % del recorrido`);
+  }
+  return lines;
+}
+
+const FUEL_MIN_CONSUMPTION_KM = 0.5;
+const FUEL_FULL_COVERAGE = 0.95;
 
 function finiteNumber_(value, fallback) {
   const parsed = Number(value);

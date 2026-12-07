@@ -115,7 +115,7 @@ Solo `API_KEY` es obligatoria. Las propiedades omitidas usan estos valores:
 
    - `points`: una fila por cada posición GPS.
    - `sessions`: una fila por trayecto con distancia validada, tiempos, velocidades,
-     anomalías, calidad y enlaces.
+     combustible gastado (`fuel_used_l`, `fuel_distance_km`), anomalías, calidad y enlaces.
    - `batches`: diario de lotes recibidos para impedir duplicados en reintentos.
 
 Al recargar la hoja también aparecerá el menú `Tracker TS10`.

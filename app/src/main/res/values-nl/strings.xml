@@ -856,12 +856,6 @@
     <string name="adv_usb_camera">USB-camera</string>
     <string name="adv_objects">Objecten, personen en verkeerslichten</string>
     <string name="adv_objects_hint">Experimenteel; uitgeschakeld richt de beeldherkenning zich op rijstrooklijnen en rijstrookwissels</string>
-    <string name="waze_geometry">Waze-venster (test)</string>
-    <string name="waze_geometry_hint">Geldt meteen als Waze in het paneel staat, zonder herstart. Breder neemt 5 % van het linkerpaneel. Worden de onderste knoppen afgesneden, ga terug naar Huidig.</string>
-    <string name="waze_geometry_current">Huidig</string>
-    <string name="waze_geometry_full">Volledige hoogte</string>
-    <string name="waze_geometry_wider">Breder</string>
-    <string name="waze_geometry_wider_full">Breder + volledige hoogte</string>
     <string name="adv_vision_evidence">Detectiebeelden opslaan</string>
     <string name="adv_vision_evidence_hint">Slaat uitsneden van borden en verkeerslichten op in Pictures/AstraVision om de herkenning te verbeteren. Niet nodig voor de launcher; beelden ouder dan 14 dagen worden verwijderd.</string>
     <string name="adv_vision_evidence_delete">Opgeslagen beelden verwijderen</string>

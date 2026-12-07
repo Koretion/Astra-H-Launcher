@@ -96,16 +96,8 @@ internal fun launchApplicationInContentArea(
                 activityClassName = activityClassName,
             )
         }
-    val finalBounds = if (packageName == WAZE_PACKAGE) {
-        val geometry = DashboardPreferences.current(context).wazeGeometry
-        TelemetryLog.event("EXTERNAL_APP", "waze geometry=$geometry")
-        wazeGeometryCoordinates(
-            listOf(contentBounds.left, contentBounds.top, contentBounds.right, contentBounds.bottom),
-            geometry,
-        ).let { Rect(it[0], it[1], it[2], it[3]) }
-    } else {
-        contentBounds
-    }
+    // Waze ocupa todo el alto del panel, como las demás apps (validado en la TS10).
+    val finalBounds = contentBounds
     Log.i(
         TAG_EXTERNAL_APP,
         "Launching $packageName in panel: bounds=$finalBounds existingTask=$existingTaskId",

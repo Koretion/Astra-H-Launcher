@@ -11,7 +11,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import android.os.SystemClock
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.platform.LocalContext
+import com.ts10.inspector.BuildConfig
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,14 +43,23 @@ import com.ts10.inspector.vehicle3d.Vehicle3dOffscreenEngine
 import com.ts10.inspector.vehicle3d.Vehicle3dRoadObject
 import com.ts10.inspector.vehicle3d.Vehicle3dRoadObjectKind
 import com.ts10.inspector.vehicle3d.Vehicle3dSceneInput
+import com.ts10.inspector.camera.GrabadoraHdAdasClient
 import com.ts10.inspector.camera.GrabadoraHdCameraClient
+import com.ts10.inspector.vehicle3d.RoadObjectMotionEstimator
 import com.ts10.inspector.vision.LaneChangeEstimator
 import com.ts10.inspector.vision.LocalVisionObjectDetector
 import com.ts10.inspector.vision.LocalVisionPipeline
 import com.ts10.inspector.vision.RoadLaneRelation
 import com.ts10.inspector.vision.RoadObjectKind
 import com.ts10.inspector.vision.TrackedRoadObject
-import com.ts10.inspector.vision.projectTrackedRoadObject
+import com.ts10.inspector.vision.DEFAULT_FRAME_ASPECT
+import com.ts10.inspector.vision.DEFAULT_HORIZON_FRACTION
+import com.ts10.inspector.vision.estimateRoadObjectDistance
+import com.ts10.inspector.vision.LocalVisionLaneDetector
+import com.ts10.inspector.vision.RoadLaneGeometry
+import com.ts10.inspector.vision.estimateRoadObjectLateral
+import com.ts10.inspector.vehicle3d.LANE_WIDTH_METERS
+import com.ts10.inspector.vehicle3d.ROAD_CURVE_METERS
 import com.ts10.inspector.vision.resolveRenderedRoadCurve
 import com.ts10.inspector.vision.roadCurveFromSteering
 
@@ -88,9 +104,53 @@ internal fun Vehicle3dSceneFeeder(
     val activeLane by LaneChangeEstimator.laneFromRight.collectAsStateWithLifecycle()
     val cameraState by GrabadoraHdCameraClient.state.collectAsStateWithLifecycle()
     val localVision by LocalVisionObjectDetector.state.collectAsStateWithLifecycle()
-    val forwardCamera = isForwardCameraPosition(cameraState.selectedPosition)
+    val adas by GrabadoraHdAdasClient.state.collectAsStateWithLifecycle()
+    val laneState by LocalVisionLaneDetector.state.collectAsStateWithLifecycle()
     val road = osmRoad.road
-    val parked by ParkedViewState.parked.collectAsStateWithLifecycle()
+    val roadCurve = resolveRenderedRoadCurve(
+        cameraCurve = 0f,
+        osmCurve = road?.curvature ?: 0f,
+        steeringCurve = roadCurveFromSteering(signals.steeringAngleDegrees?.value, launcherState.speedKmh),
+    )
+    val motionEstimator = remember { RoadObjectMotionEstimator() }
+    val objectsEnabled = isForwardCameraPosition(cameraState.selectedPosition) && LocalVisionPipeline.objectsEnabled
+    // Solo con cada resultado nuevo del detector: las recomposiciones por CAN no son muestras.
+    val roadObjects = remember(localVision.lastResultElapsedRealtime, objectsEnabled) {
+        if (!objectsEnabled) return@remember emptyList()
+        motionEstimator.update(
+            localVision.lastResultElapsedRealtime,
+            launcherState.speedKmh.toFloat(),
+            vehicle3dRoadObjects(
+                localVision.trackedObjects,
+                adas.horizonFraction ?: DEFAULT_HORIZON_FRACTION,
+                localVision.frameAspect,
+                laneState.stableLane,
+                roadCurve,
+            ),
+            staleIds = localVision.trackedObjects.filter { it.missedInferences > 0 }.mapTo(HashSet()) { it.id },
+        )
+    }
+    val realParked by ParkedViewState.parked.collectAsStateWithLifecycle()
+    // Tráfico simulado de depuración: circula sin cámara para ver la escena en el emulador.
+    val context = LocalContext.current
+    if (BuildConfig.DEBUG) {
+        DisposableEffect(context) {
+            val receiver = RoadObjectsDemo.register(context)
+            onDispose { context.unregisterReceiver(receiver) }
+        }
+    }
+    val demo by RoadObjectsDemo.active.collectAsStateWithLifecycle()
+    var demoNow by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(demo) {
+        while (demo) {
+            demoNow = SystemClock.elapsedRealtime()
+            delay(DEMO_TICK_MS)
+        }
+    }
+    val parked = realParked && !demo
+    val sceneObjects = if (demo) RoadObjectsDemo.objects(demoNow) else roadObjects
+    val roadLanes = if (demo) RoadObjectsDemo.ROAD_LANES else road?.lanesInTravelDirection ?: 0
+    val twoWay = if (demo) true else road?.oneway == false
     val focus3d = when (focus) {
         VehicleSceneFocus.ENGINE -> Vehicle3dFocus.ENGINE
         VehicleSceneFocus.CABIN -> Vehicle3dFocus.CABIN
@@ -98,29 +158,27 @@ internal fun Vehicle3dSceneFeeder(
         else -> Vehicle3dFocus.NONE
     }.takeIf { parked } ?: Vehicle3dFocus.NONE
     val base = vehicle3dSceneInput(launcherState, signals, paintArgb, dark)
+        .let { if (demo) it.copy(speedKmh = RoadObjectsDemo.SPEED_KMH.toFloat()) else it }
     val input = base.copy(
         drivingView = !parked,
         floorArgb = floorArgb,
         topView = topView,
         focus = focus3d,
-        drivingZoom = drivingZoomMode.sceneScaleForSpeed(launcherState.speedKmh),
+        drivingZoom = drivingZoomMode.sceneScaleForSpeed(if (demo) RoadObjectsDemo.SPEED_KMH else launcherState.speedKmh),
         // The engine close-up opens the bonnet; the real bonnet state still wins when it is open.
         hoodOpen = base.hoodOpen || focus3d == Vehicle3dFocus.ENGINE,
-        roadLanes = road?.lanesInTravelDirection ?: 0,
-        activeLaneFromRight = activeLane,
-        roadCurve = resolveRenderedRoadCurve(
-            cameraCurve = 0f,
-            osmCurve = road?.curvature ?: 0f,
-            steeringCurve = roadCurveFromSteering(signals.steeringAngleDegrees?.value, launcherState.speedKmh),
-        ),
-        roadOneway = road?.oneway ?: true,
+        roadLanes = roadLanes,
+        activeLaneFromRight = if (demo) 0 else activeLane,
+        roadCurve = roadCurve,
+        roadOneway = !twoWay && (road?.oneway ?: true),
         roadCenterLine = road?.centerLineStyle ?: RoadLineStyle.SOLID,
         roadLaneLines = road?.laneLineStyles.orEmpty(),
-        roadObjects = if (forwardCamera && LocalVisionPipeline.objectsEnabled) {
-            arrangeRoadObjects(vehicle3dRoadObjects(localVision.trackedObjects), road?.lanesInTravelDirection ?: 0, activeLane)
-        } else {
-            emptyList()
-        },
+        roadObjects = arrangeRoadObjects(
+            sceneObjects,
+            roadLanes,
+            if (demo) 0 else activeLane,
+            twoWay = twoWay,
+        ),
     )
     val visible = LocalDashboardVisible.current
     // Con el panel oculto no se renderiza; al mostrarlo se envia el estado actual.
@@ -129,9 +187,18 @@ internal fun Vehicle3dSceneFeeder(
 
 /**
  * Places confirmed tracks on the 3D road. Traffic lights and signs keep their fixed indicators.
- * Distance comes from where the box touches the ground (flat-road pinhole guess, visual only).
+ * La distancia combina la fila de suelo y el ancho de la caja ([estimateRoadObjectDistance]).
  */
-internal fun vehicle3dRoadObjects(tracks: List<TrackedRoadObject>): List<Vehicle3dRoadObject> =
+internal fun vehicle3dRoadObjects(
+    tracks: List<TrackedRoadObject>,
+    /** Fila del horizonte en la imagen (0 arriba); la calibración de la cámara la mide. */
+    horizonFraction: Float = DEFAULT_HORIZON_FRACTION,
+    frameAspect: Float = DEFAULT_FRAME_ASPECT,
+    /** Líneas de carril detectadas por la cámara; sitúan cada objeto en su carril. */
+    lane: RoadLaneGeometry? = null,
+    /** Curva con la que se dibuja la carretera (la misma de [Vehicle3dSceneInput.roadCurve]). */
+    roadCurve: Float = 0f,
+): List<Vehicle3dRoadObject> =
     tracks.mapNotNull { track ->
         val kind = when (track.kind) {
             RoadObjectKind.CAR -> Vehicle3dRoadObjectKind.CAR
@@ -140,25 +207,25 @@ internal fun vehicle3dRoadObjects(tracks: List<TrackedRoadObject>): List<Vehicle
             RoadObjectKind.PERSON -> Vehicle3dRoadObjectKind.PERSON
             RoadObjectKind.TRAFFIC_LIGHT, RoadObjectKind.STOP_SIGN -> return@mapNotNull null
         }
-        val projection = projectTrackedRoadObject(track)
-        val belowHorizon = (projection.proximity * ROAD_GROUND_SPAN).coerceAtLeast(0.001f)
+        val distance = estimateRoadObjectDistance(track, horizonFraction, frameAspect)
+        val ahead = (distance.meters - CAMERA_TO_BUMPER_METERS).coerceIn(MIN_OBJECT_GAP_METERS, MAX_OBJECT_AHEAD_METERS)
+        val lateral = estimateRoadObjectLateral(track, distance.meters, lane, horizonFraction, frameAspect)
+        // La escena dobla cada objeto con la curva de la carretera. Medido contra el eje de la
+        // cámara ya lleva esa curva dentro: se descuenta para no aplicarla dos veces.
+        val curveLanes = if (lateral.fromLaneLines) 0f else roadCurve * ROAD_CURVE_METERS * ahead * ahead / LANE_WIDTH_METERS
         Vehicle3dRoadObject(
             id = track.id,
             kind = kind,
-            lateralLanes = projection.lateral,
-            aheadMeters = (CAMERA_GROUND_FACTOR / belowHorizon - CAMERA_TO_BUMPER_METERS)
-                .coerceIn(MIN_OBJECT_GAP_METERS, MAX_OBJECT_AHEAD_METERS),
+            lateralLanes = lateral.lanes - curveLanes,
+            aheadMeters = ahead,
             egoLane = track.laneRelation == RoadLaneRelation.EGO,
         )
     }
         .sortedBy { it.aheadMeters }
         .take(MAX_3D_ROAD_OBJECTS)
 
-/** Image fraction between the horizon (0.40) and the nearest ground row (0.96) of the projection. */
-private const val ROAD_GROUND_SPAN = 0.56f
-/** Camera height times focal length (image heights) of a wide dashcam, in metres. */
-private const val CAMERA_GROUND_FACTOR = 0.75f
 private const val CAMERA_TO_BUMPER_METERS = 1.6f
+private const val DEMO_TICK_MS = 250L
 private const val MIN_OBJECT_GAP_METERS = 2.5f
 private const val MAX_OBJECT_AHEAD_METERS = 44f
 private const val MAX_3D_ROAD_OBJECTS = 6

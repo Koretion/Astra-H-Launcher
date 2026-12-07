@@ -17,6 +17,7 @@ import android.opengl.GLUtils
 import com.ts10.inspector.environment.RoadLineStyle
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.pow
@@ -160,7 +161,8 @@ internal class OffscreenGlesRenderer(
     private val xEmissive: Int
     private val xFrontZ: Int
     private val xFadeBottom: Int
-    private val unitCube: FloatBuffer = floatBuffer(unitCubeVertices())
+    private val roadObjectBuffers: Map<Vehicle3dRoadObjectKind, List<Pair<RoadObjectMesh, FloatBuffer>>> =
+        ROAD_OBJECT_MESHES.mapValues { (_, meshes) -> meshes.map { it to floatBuffer(it.vertices) } }
 
     init {
         createEgl(preferHardwareOutput)
@@ -819,8 +821,8 @@ internal class OffscreenGlesRenderer(
     }
 
     /**
-     * Camera detections as simple volumes on the road. Instancing the GLB would cost as much as the
-     * car itself per object (the frame is vertex bound), so a handful of boxes stands in for each.
+     * Camera detections on the road. Instancing the GLB would cost as much as the car itself per
+     * object (the frame is vertex bound), so each kind is a low-poly silhouette built in code.
      */
     private fun drawRoadObjects(
         viewProj: FloatArray,
@@ -835,10 +837,6 @@ internal class OffscreenGlesRenderer(
         GLES20.glUniform1f(xFrontZ, lamps.frontZ)
         GLES20.glUniform1f(xFadeBottom, height * BOTTOM_FADE * 0.5f)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        unitCube.position(0)
-        GLES20.glVertexAttribPointer(xPosition, 3, GLES20.GL_FLOAT, false, CUBE_STRIDE_BYTES, unitCube)
-        unitCube.position(3)
-        GLES20.glVertexAttribPointer(xNormal, 3, GLES20.GL_FLOAT, false, CUBE_STRIDE_BYTES, unitCube)
         GLES20.glEnableVertexAttribArray(xPosition)
         GLES20.glEnableVertexAttribArray(xNormal)
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -847,11 +845,12 @@ internal class OffscreenGlesRenderer(
         val relationBlend = if (input.dark) DARK_OBJECT_BODY else LIGHT_OBJECT_BODY
         // Farthest first so the nearer translucent volumes blend over them.
         objects.sortedByDescending { it.aheadMeters }.forEach { obj ->
-            val parts = ROAD_OBJECT_PARTS.getValue(obj.kind)
+            val parts = roadObjectBuffers.getValue(obj.kind)
             val length = ROAD_OBJECT_LENGTH.getValue(obj.kind)
             val ahead = obj.aheadMeters + length / 2f
             // Same bend as the road shader: lateral offset c*d^2, heading along its derivative.
-            val yaw = -kotlin.math.atan(2f * curve * ahead)
+            // Los que vienen de frente se giran media vuelta: se les ven el frontal y los faros.
+            val yaw = -kotlin.math.atan(2f * curve * ahead) + if (obj.oncoming) PI.toFloat() else 0f
             val half = yaw / 2f
             val objectFrame = Mat4.fromTrs(
                 floatArrayOf(center[0] + obj.lateralLanes * LANE_WIDTH_METERS + curve * ahead * ahead, groundY, lamps.frontZ - ahead),
@@ -859,22 +858,37 @@ internal class OffscreenGlesRenderer(
                 floatArrayOf(1f, 1f, 1f),
             )
             val relation = if (obj.egoLane) EGO_LANE_OBJECT else OTHER_LANE_OBJECT
-            val body = FloatArray(3) { relationBlend[it] + (relation[it] - relationBlend[it]) * OBJECT_TINT }
-            val alpha = OBJECT_ALPHA * obj.presence * opacity
-            parts.forEach { part ->
+            // Los parados pierden el tinte de carril y quedan casi transparentes.
+            val tint = OBJECT_TINT * (1f - obj.stationary)
+            val tinted = FloatArray(3) { relationBlend[it] + (relation[it] - relationBlend[it]) * tint }
+            val body = FloatArray(3) { tinted[it] + (DANGER_OBJECT[it] - tinted[it]) * obj.danger }
+            val dimming = (1f - (1f - STATIONARY_OBJECT_ALPHA) * obj.stationary).coerceAtLeast(obj.danger)
+            val alpha = OBJECT_ALPHA * obj.presence * opacity * dimming
+            GLES20.glUniformMatrix4fv(xModel, 1, false, objectFrame, 0)
+            GLES20.glUniform1f(xAlpha, alpha)
+            parts.forEach { (part, buffer) ->
                 val color = when (part.role) {
                     PartRole.BODY -> body
                     PartRole.GLASS -> OBJECT_GLASS
                     PartRole.TYRE -> OBJECT_TYRE
-                    PartRole.TAIL -> OBJECT_TAIL
+                    PartRole.TAIL -> if (obj.oncoming) OBJECT_HEADLAMP else OBJECT_TAIL
                 }
-                val position = Mat4.transformPoint(objectFrame, part.x, part.y, part.z)
-                val model = Mat4.fromTrs(position, floatArrayOf(0f, sin(half), 0f, cos(half)), part.size)
-                GLES20.glUniformMatrix4fv(xModel, 1, false, model, 0)
+                buffer.position(0)
+                GLES20.glVertexAttribPointer(xPosition, 3, GLES20.GL_FLOAT, false, CUBE_STRIDE_BYTES, buffer)
+                buffer.position(3)
+                GLES20.glVertexAttribPointer(xNormal, 3, GLES20.GL_FLOAT, false, CUBE_STRIDE_BYTES, buffer)
                 GLES20.glUniform3fv(xColor, 1, color, 0)
-                GLES20.glUniform1f(xAlpha, alpha)
                 GLES20.glUniform1f(xEmissive, if (part.role == PartRole.TAIL) 1f else 0f)
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 36)
+                // Pilotos y cristales van pegados a la carrocería: con el búfer de profundidad de
+                // 16 bits, a 30 m dos superficies a pocos centímetros parpadean. Se adelantan
+                // unos pasos de profundidad para que siempre queden por encima.
+                val overlay = part.role == PartRole.TAIL || part.role == PartRole.GLASS
+                if (overlay) {
+                    GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+                    GLES20.glPolygonOffset(-1f, -OVERLAY_DEPTH_UNITS)
+                }
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, part.vertexCount)
+                if (overlay) GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
             }
         }
         GLES20.glDisableVertexAttribArray(xPosition)
@@ -1189,8 +1203,6 @@ internal class OffscreenGlesRenderer(
         const val ROAD_HALF_WIDTH = 32f
         const val ROAD_HALF_LENGTH = 40f
         const val ROAD_BEHIND_METERS = 12f
-        /** Lateral metres per (metre ahead)^2 for a road curve of 1. */
-        const val ROAD_CURVE_METERS = 0.03f
         const val MAX_ROAD_LANES = 6
         val DARK_ASPHALT = floatArrayOf(0.10f, 0.105f, 0.115f)
         val LIGHT_ASPHALT = floatArrayOf(0.80f, 0.81f, 0.83f)
@@ -1244,6 +1256,7 @@ internal class OffscreenGlesRenderer(
         const val REFLECTION_DEPTH = 1.3f
         /** Bottom fraction of the frame where floor and reflection melt into the background. */
         const val BOTTOM_FADE = 0.4f
+        const val OVERLAY_DEPTH_UNITS = 2f
         /**
          * Cabin box in glTF world space (x right, y up, -z forward), measured on the V45 seats,
          * dashboard and headlining. The renderer has no shadow maps, so without this the interior

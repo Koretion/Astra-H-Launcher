@@ -856,12 +856,6 @@
     <string name="adv_usb_camera">Kamera USB</string>
     <string name="adv_objects">Obiekty, osoby i sygnalizacja świetlna</string>
     <string name="adv_objects_hint">Eksperymentalne; po wyłączeniu widzenie skupia się na liniach pasów i zmianach pasa</string>
-    <string name="waze_geometry">Okno Waze (test)</string>
-    <string name="waze_geometry_hint">Działa od razu, jeśli Waze jest w panelu, bez ponownego uruchamiania. Szersze zabiera 5 % lewego panelu. Jeśli dolne przyciski są ucięte, wróć do Obecne.</string>
-    <string name="waze_geometry_current">Obecne</string>
-    <string name="waze_geometry_full">Pełna wysokość</string>
-    <string name="waze_geometry_wider">Szersze</string>
-    <string name="waze_geometry_wider_full">Szersze + pełna wysokość</string>
     <string name="adv_vision_evidence">Zapisuj obrazy wykryć</string>
     <string name="adv_vision_evidence_hint">Zapisuje wycinki znaków i sygnalizatorów w Pictures/AstraVision, aby ulepszyć rozpoznawanie. Niepotrzebne do działania launchera; obrazy starsze niż 14 dni są usuwane.</string>
     <string name="adv_vision_evidence_delete">Usuń zapisane obrazy</string>

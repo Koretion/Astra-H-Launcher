@@ -856,12 +856,6 @@
     <string name="adv_usb_camera">Câmara USB</string>
     <string name="adv_objects">Objetos, pessoas e semáforos</string>
     <string name="adv_objects_hint">Experimental; desativado dedica a visão às linhas e mudanças de faixa</string>
-    <string name="waze_geometry">Janela do Waze (teste)</string>
-    <string name="waze_geometry_hint">Aplica-se logo se o Waze estiver no painel, sem o reiniciar. Mais larga tira 5 % ao painel esquerdo. Se cortar os controlos de baixo, volte a Atual.</string>
-    <string name="waze_geometry_current">Atual</string>
-    <string name="waze_geometry_full">Altura total</string>
-    <string name="waze_geometry_wider">Mais larga</string>
-    <string name="waze_geometry_wider_full">Mais larga + altura total</string>
     <string name="adv_vision_evidence">Guardar imagens das deteções</string>
     <string name="adv_vision_evidence_hint">Guarda recortes de sinais e semáforos em Pictures/AstraVision para melhorar o reconhecimento. Não é necessário para o launcher funcionar; as imagens com mais de 14 dias são apagadas.</string>
     <string name="adv_vision_evidence_delete">Apagar imagens guardadas</string>

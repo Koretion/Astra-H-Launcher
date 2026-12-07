@@ -66,6 +66,14 @@ internal data class Vehicle3dRoadObject(
     /** Metres from the front bumper to the nearest face of the object. */
     val aheadMeters: Float,
     val egoLane: Boolean,
+    /** Parado (aparcado, en el arcén) mientras el coche circula: se dibuja apagado. */
+    val stationary: Boolean = false,
+    /** Variación de [aheadMeters] en m/s (negativa si se acerca), para moverlo entre detecciones. */
+    val closingMps: Float = 0f,
+    /** Circula en sentido contrario: se dibuja de frente. */
+    val oncoming: Boolean = false,
+    /** En nuestro carril y con choque en menos de unos segundos al ritmo actual. */
+    val danger: Boolean = false,
 )
 
 /** Road object as drawn: smoothed between detector updates and faded in and out. */
@@ -77,6 +85,11 @@ internal data class Vehicle3dAnimatedRoadObject(
     val egoLane: Boolean,
     /** 0 invisible, 1 fully shown. */
     val presence: Float,
+    /** 0 circulando, 1 parado; se anima para que el apagado no salte. */
+    val stationary: Float = 0f,
+    val oncoming: Boolean = false,
+    /** 0 normal, 1 riesgo de choque; animado. */
+    val danger: Float = 0f,
 )
 
 /** Node names and motion limits of the V45 GLB, measured from its exported Blender actions. */
@@ -151,9 +164,13 @@ internal fun vehicle3dCameraTarget(input: Vehicle3dSceneInput): Vehicle3dOrbit =
     vehicle3dRoadMode(input) -> Vehicle3dOrbit(
         // 0f - x, not -x: a straight road must give +0°, equal to the other straight-behind orbits.
         yawDegrees = 0f - input.roadCurve * DRIVING_CURVE_YAW_DEGREES,
-        pitchDegrees = 20f,
+        pitchDegrees = DRIVING_ROAD_PITCH_DEGREES,
         distanceFactor = DRIVING_DISTANCE / input.drivingZoom,
         lateralMeters = input.roadCurve * DRIVING_CURVE_SHIFT_METERS,
+        // Mirar por delante del coche lo baja en la imagen y deja más carretera para el tráfico.
+        // Dividido por el zoom el desplazamiento en pantalla es constante; con el coche ampliado se
+        // reduce más para que no se salga por abajo.
+        targetZ = -DRIVING_LOOK_AHEAD / input.drivingZoom / max(1f, input.drivingZoom),
     )
     input.drivingView -> Vehicle3dOrbit(0f, 20f, DRIVING_DISTANCE / input.drivingZoom)
     input.reverse -> Vehicle3dOrbit(0f, 20f, DRIVING_DISTANCE)
@@ -187,6 +204,10 @@ private const val SHOWROOM_DISTANCE = 0.66f
 
 private const val DRIVING_CURVE_YAW_DEGREES = 28f
 private const val DRIVING_DISTANCE = 0.95f
+/** Punto de mira en semilongitudes del coche por delante de su centro, con zoom 1. */
+private const val DRIVING_LOOK_AHEAD = 1.1f
+/** Más rasante que las otras vistas traseras: se ve más carretera por delante del coche. */
+private const val DRIVING_ROAD_PITCH_DEGREES = 17f
 private const val DRIVING_CURVE_SHIFT_METERS = 2.2f
 
 /** From this speed the camera sits behind the car and the showroom floor becomes the road. */
@@ -213,6 +234,7 @@ internal class Vehicle3dSceneAnimator {
     var travelMeters = 0f; private set
     var orbit = vehicle3dCameraTarget(Vehicle3dSceneInput()); private set
     var roadObjects: List<Vehicle3dAnimatedRoadObject> = emptyList(); private set
+    private val objectPredictions = HashMap<Long, ObjectPrediction>()
     /** Carril activo animado (fraccionario) para que la carretera se deslice en un cambio de carril. */
     var laneIndex = 0f; private set
     private var laneFrom = 0f
@@ -308,6 +330,8 @@ internal class Vehicle3dSceneAnimator {
     /**
      * The detector publishes every ~0.65 s: positions glide towards each update instead of jumping,
      * new tracks fade in where they appear and lost ones fade out where they were last seen.
+     * Entre resultados cada objeto sigue avanzando a su velocidad medida, para que no se quede
+     * atrás y salte con el siguiente.
      */
     private fun stepRoadObjects(targets: List<Vehicle3dRoadObject>, dt: Float): Boolean {
         val blend = min(1f, dt / OBJECT_SMOOTH_SECONDS)
@@ -315,17 +339,42 @@ internal class Vehicle3dSceneAnimator {
         val previous = roadObjects.associateBy { it.id }
         var moving = false
         val next = ArrayList<Vehicle3dAnimatedRoadObject>(targets.size + previous.size)
+        objectPredictions.keys.retainAll(targets.mapTo(HashSet()) { it.id })
         targets.forEach { target ->
             val current = previous[target.id]
-            val lateral = current?.let { it.lateralLanes + (target.lateralLanes - it.lateralLanes) * blend }
-                ?: target.lateralLanes
-            val ahead = current?.let { it.aheadMeters + (target.aheadMeters - it.aheadMeters) * blend }
-                ?: target.aheadMeters
-            val presence = approach(current?.presence ?: 0f, 1f, fade)
-            if (presence < 1f || abs(lateral - target.lateralLanes) > 0.01f || abs(ahead - target.aheadMeters) > 0.05f) {
+            val prediction = objectPredictions.getOrPut(target.id) { ObjectPrediction(target.aheadMeters) }
+            if (prediction.published != target.aheadMeters) {
+                prediction.published = target.aheadMeters
+                prediction.predicted = target.aheadMeters
+                prediction.elapsed = 0f
+            }
+            val predicting = target.closingMps != 0f && prediction.elapsed < MAX_PREDICTION_SECONDS
+            val advance = if (predicting) target.closingMps * dt else 0f
+            if (predicting) {
+                prediction.predicted = max(MIN_PREDICTED_AHEAD_METERS, prediction.predicted + advance)
+                prediction.elapsed += dt
                 moving = true
             }
-            next += Vehicle3dAnimatedRoadObject(target.id, target.kind, lateral, ahead, target.egoLane, presence)
+            val lateral = current?.let { it.lateralLanes + (target.lateralLanes - it.lateralLanes) * blend }
+                ?: target.lateralLanes
+            val ahead = current?.let {
+                val carried = max(MIN_PREDICTED_AHEAD_METERS, it.aheadMeters + advance)
+                carried + (prediction.predicted - carried) * blend
+            } ?: target.aheadMeters
+            val presence = approach(current?.presence ?: 0f, 1f, fade)
+            val stationaryTarget = if (target.stationary) 1f else 0f
+            val stationary = current?.let { approach(it.stationary, stationaryTarget, fade) } ?: stationaryTarget
+            val dangerTarget = if (target.danger) 1f else 0f
+            // Entra en el acto y sale despacio, para que un aviso intermitente no parpadee.
+            val danger = if (dangerTarget > 0f) 1f else approach(current?.danger ?: 0f, 0f, dt / DANGER_RELEASE_SECONDS)
+            if (presence < 1f || stationary != stationaryTarget || danger != dangerTarget ||
+                abs(lateral - target.lateralLanes) > 0.01f || abs(ahead - prediction.predicted) > 0.05f
+            ) {
+                moving = true
+            }
+            next += Vehicle3dAnimatedRoadObject(
+                target.id, target.kind, lateral, ahead, target.egoLane, presence, stationary, target.oncoming, danger,
+            )
         }
         val alive = targets.mapTo(HashSet()) { it.id }
         roadObjects.forEach { gone ->
@@ -339,6 +388,8 @@ internal class Vehicle3dSceneAnimator {
         roadObjects = next
         return moving
     }
+
+    private class ObjectPrediction(var published: Float, var predicted: Float = published, var elapsed: Float = 0f)
 
     private fun Boolean.toProgress() = if (this) 1f else 0f
 
@@ -354,6 +405,10 @@ internal class Vehicle3dSceneAnimator {
         const val STEERING_RESPONSE = 8f
         const val OBJECT_SMOOTH_SECONDS = 0.35f
         const val OBJECT_FADE_SECONDS = 0.4f
+        /** Más allá no se extrapola: el detector ya debería haber dado otro resultado. */
+        const val MAX_PREDICTION_SECONDS = 2f
+        const val MIN_PREDICTED_AHEAD_METERS = 1f
+        const val DANGER_RELEASE_SECONDS = 0.8f
         const val TWO_PI = (2 * PI).toFloat()
         /** Multiple of the 9 m dash period, so wrapping never makes the dashes jump. */
         const val TRAVEL_WRAP_METERS = 900f

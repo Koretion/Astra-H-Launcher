@@ -26,14 +26,6 @@ class PanelWindowGeometryParserTest {
     }
 
     @Test
-    fun `preserves old Waze height and moves its unused space to the top`() {
-        assertEquals(
-            listOf(473, 43, 1280, 648),
-            wazeLaunchCoordinates(listOf(473, 0, 1280, 648)),
-        )
-    }
-
-    @Test
     fun `accepts Waze settled across the full visible panel height`() {
         assertTrue(
             panelWazeTaskBoundsMatch(

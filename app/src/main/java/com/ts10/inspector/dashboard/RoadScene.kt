@@ -675,7 +675,7 @@ private const val LaneChangeAnimationMs = 1_800
 
 /**
  * Símbolo de palanca en H de la caja de 5 marchas (1 3 5 arriba, 2 4 R abajo) con la marcha estimada
- * resaltada. Sin marcha (embrague, parado o relación dudosa) el pomo queda en punto muerto.
+ * resaltada. Sin marcha (punto muerto, embrague, parado o relación dudosa) no se resalta nada.
  */
 @Composable
 private fun GearPatternIndicator(
@@ -717,7 +717,7 @@ private fun GearPatternIndicator(
                 style = TextStyle(
                     fontSize = labelSize,
                     fontWeight = if (active) FontWeight.Black else FontWeight.Bold,
-                    color = if (gear == null || active) ink else dim,
+                    color = if (active) ink else dim,
                 ),
             )
             val centerY = if (slot.second == 0) w * 0.23f else w * 0.77f
@@ -729,10 +729,9 @@ private fun GearPatternIndicator(
                 ),
             )
         }
-        val knob = slots[gear]?.let { (column, row) ->
-            Offset(columns[column], if (row == 0) barTop else barBottom)
-        } ?: Offset((columns[0] + columns[1]) / 2f, w / 2f)
-        drawCircle(ink, radius = w * 0.06f, center = knob)
+        slots[gear]?.let { (column, row) ->
+            drawCircle(ink, radius = w * 0.06f, center = Offset(columns[column], if (row == 0) barTop else barBottom))
+        }
     }
 }
 

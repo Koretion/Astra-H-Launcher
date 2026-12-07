@@ -11,6 +11,7 @@ import com.ts10.inspector.diagnostics.TelemetryLog
 import com.ts10.inspector.diagnostics.appendDiagnosticEvent
 import com.ts10.inspector.diagnostics.diagnosticEventTime
 import com.ts10.inspector.diagnostics.incrementDiagnosticCount
+import com.ts10.inspector.camera.GrabadoraHdAdasClient
 import com.ts10.inspector.launcher.LauncherRuntime
 import com.ts10.inspector.settings.DashboardPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +52,8 @@ internal object LocalVisionObjectDetector {
     private const val IOU_THRESHOLD = 0.50f
     private const val MAX_RETAINED_ERRORS = 20
     private const val MAX_RETAINED_DETECTION_EVENTS = 80
+    /** Unos minutos de conducción con tráfico: suficiente para ajustar la cámara. */
+    private const val MAX_DISTANCE_SAMPLES = 400
     private const val DETECTION_HISTORY_INTERVAL_MS = 5_000L
     private const val TELEMETRY_INTERVAL_MS = 60_000L
     private const val DECODE_DIAGNOSTIC_INTERVAL_MS = 5_000L
@@ -410,6 +413,16 @@ internal object LocalVisionObjectDetector {
                         "confirmedNow=${tracking.newlyConfirmedIds} expiredNow=${tracking.expiredIds}",
                 )
             }
+            val frameAspect = transform.sourceWidth.toFloat() / transform.sourceHeight.coerceAtLeast(1)
+            val horizon = GrabadoraHdAdasClient.state.value.horizonFraction ?: DEFAULT_HORIZON_FRACTION
+            val egoSpeedKmh = LauncherRuntime.state.value.speedKmh
+            // Solo vehículos vistos en este fotograma: las pistas sin detección repiten la caja vieja.
+            val distanceSamples = tracking.objects
+                .filter { it.missedInferences == 0 && it.kind != RoadObjectKind.TRAFFIC_LIGHT && it.kind != RoadObjectKind.STOP_SIGN }
+                .map { track ->
+                    "${diagnosticEventTime()} " +
+                        estimateRoadObjectDistance(track, horizon, frameAspect).logLine(track, egoSpeedKmh)
+                }
             mutableState.update { current ->
                 val processed = current.processedFrames + 1
                 val counts = acceptedDetections.fold(current.detectionCounts) { result, detection ->
@@ -434,6 +447,10 @@ internal object LocalVisionObjectDetector {
                     lastResultElapsedRealtime = historyNow,
                     detections = acceptedDetections,
                     trackedObjects = tracking.objects,
+                    frameAspect = frameAspect,
+                    distanceSamples = distanceSamples.fold(current.distanceSamples) { samples, line ->
+                        appendDiagnosticEvent(samples, line, MAX_DISTANCE_SAMPLES)
+                    },
                     tentativeTracks = tracking.tentativeCount,
                     totalTracksCreated = tracking.totalCreated,
                     totalTracksConfirmed = tracking.totalConfirmed,
@@ -970,6 +987,10 @@ internal data class LocalVisionDetectorState(
     val detectionCounts: Map<String, Long> = emptyMap(),
     val detectionHistory: List<String> = emptyList(),
     val trackingHistory: List<String> = emptyList(),
+    /** Ancho entre alto del último fotograma analizado. */
+    val frameAspect: Float = DEFAULT_FRAME_ASPECT,
+    /** Distancias por suelo y por anchura de cada vehículo, para calibrar la cámara. */
+    val distanceSamples: List<String> = emptyList(),
     val speedSignCandidates: List<SpeedSignCandidate> = emptyList(),
     val speedSignCandidateEvents: Long = 0L,
     val errors: List<String> = emptyList(),

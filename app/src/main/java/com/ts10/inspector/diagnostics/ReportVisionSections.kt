@@ -28,6 +28,7 @@ internal fun StringBuilder.appendGrabadoraHdAdasSection() {
     field("Warning active", adas.warningActive)
     field("Lane received", adas.lane != null)
     field("Visible vehicles", adas.vehicles.size)
+    field("Calibrated horizon", adas.horizonFraction?.let { "%.3f".format(Locale.US, it) } ?: "--")
     field(
         "Callback shapes",
         adas.callbackShapes.entries.sortedBy { it.key }
@@ -254,6 +255,10 @@ internal fun StringBuilder.appendLocalObjectDetectorPhaseV1Section() {
     appendLine("Tracking history (oldest to newest):")
     if (localDetector.trackingHistory.isEmpty()) appendLine("--")
     localDetector.trackingHistory.forEach(::appendLine)
+    appendLine("Distance samples (ground row vs box width, oldest to newest):")
+    field("Frame aspect", "%.3f".format(Locale.US, localDetector.frameAspect))
+    if (localDetector.distanceSamples.isEmpty()) appendLine("--")
+    localDetector.distanceSamples.forEach(::appendLine)
     appendLine("Detector errors:")
     if (localDetector.errors.isEmpty()) appendLine("--")
     localDetector.errors.forEach(::appendLine)

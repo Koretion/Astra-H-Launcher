@@ -112,8 +112,8 @@ Booleans are written as `true` or `false`.
 5. Go back to Google Sheets and check that these tabs exist:
 
    - `points`: one row per GPS position.
-   - `sessions`: one row per trip with validated distance, times, speeds, anomalies, quality
-     and links.
+   - `sessions`: one row per trip with validated distance, times, speeds, fuel used
+     (`fuel_used_l`, `fuel_distance_km`), anomalies, quality and links.
    - `batches`: journal of received batches that prevents duplicates on retries.
 
 After reloading the spreadsheet the `Tracker TS10` menu also appears. Its entries are in Spanish.

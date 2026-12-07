@@ -5,6 +5,34 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.14 — 2026-12-07
+
+Versión Android: `versionCode 75`, `versionName 0.5.14`.
+
+- Tráfico en el coche 3D: los vehículos detectados por la cámara dejan de ser bloques y pasan a
+  ser siluetas de turismo, camión o autobús, moto y peatón. Los pilotos ya no parpadean contra
+  la carrocería.
+- La cámara de la vista de carretera mira más adelante y algo más rasante: el coche queda más
+  abajo y hay más espacio para el tráfico.
+- Distancia más fiable: se combinan la fila donde el vehículo toca el suelo y el ancho de su
+  silueta, y se usa el horizonte calibrado por Grabadora HD cuando existe. El informe incluye
+  `Distance samples` para calibrar la cámara con datos reales.
+- Cada vehículo se coloca en su carril según las líneas detectadas por la cámara, también en
+  curva.
+- Movimiento continuo: entre detecciones los vehículos siguen avanzando a su velocidad medida y,
+  si la cámara los pierde un instante, se mantienen hasta 2 s en vez de parpadear.
+- Los vehículos parados (aparcados o en el arcén) se dibujan apagados y, fuera de la calzada,
+  en el arcén. Los que vienen de frente se dibujan girados, con los faros encendidos, y pueden
+  ocupar el carril contrario.
+- Aviso de colisión propio: un vehículo del carril propio al que se alcanzaría en menos de 2 s
+  se pone en rojo, sin depender de los avisos de Grabadora HD.
+- Palanca en H: en punto muerto no se ilumina nada; solo la marcha estimada.
+- Resumen de Telegram: muestra el combustible gastado en el trayecto y el consumo medio, con el
+  porcentaje medido si faltó el caudal en parte del recorrido. **Hay que actualizar `Code.gs`
+  en Apps Script** y publicarlo como nueva versión de la implementación existente.
+- Waze se abre siempre a todo el alto del panel, la opción que mejor ha funcionado en la radio.
+  Se retira el selector de prueba «Ventana de Waze» de Ajustes › Avanzado.
+
 ## 0.5.13 — 2026-12-05
 
 Versión Android: `versionCode 74`, `versionName 0.5.13`.

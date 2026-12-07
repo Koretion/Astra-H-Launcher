@@ -552,21 +552,6 @@ internal fun AdvancedDetail(
                 com.ts10.inspector.vision.VisionEvidenceRecorder.deleteAll(context) { evidenceDeleted = it }
             }
         } }
-        item { SettingsCard(layout, width) {
-            val geometryLabels = WazePanelGeometry.entries.associateWith { stringResource(it.label) }
-            OptionChoices(
-                stringResource(R.string.waze_geometry),
-                WazePanelGeometry.entries,
-                settings.wazeGeometry,
-                { geometryLabels.getValue(it) },
-                { geometry ->
-                    preferences.setWazeGeometry(geometry)
-                    com.ts10.inspector.panel.PanelApplicationSession.applyWazeGeometryNow(context)
-                },
-                layout,
-            )
-            SectionHint(stringResource(R.string.waze_geometry_hint), layout)
-        } }
         item { SectionHint(stringResource(R.string.adv_swa_blocked), layout) }
         item { SettingsCard(layout, width) {
             ToggleRow(

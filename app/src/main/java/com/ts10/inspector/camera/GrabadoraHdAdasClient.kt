@@ -228,6 +228,7 @@ internal object GrabadoraHdAdasClient {
             connected = true,
             available = true,
             calibrated = status?.calibrating == false,
+            horizonFraction = status?.calibratedHorizonFraction() ?: current.horizonFraction,
             logicalWidth = status?.width?.takeIf { it > 0 } ?: ADAS_LOGICAL_WIDTH.toInt(),
             logicalHeight = status?.height?.takeIf { it > 0 } ?: ADAS_LOGICAL_HEIGHT.toInt(),
             lane = laneGeometry,
@@ -341,6 +342,12 @@ internal object GrabadoraHdAdasClient {
         distance = readFloat(),
     )
 
+    /** Fila del punto de fuga calibrado por Grabadora HD, como fracción de la altura de imagen. */
+    private fun RawAdasStatus.calibratedHorizonFraction(): Float? {
+        if (calibrating || height <= 0 || vanishingY <= 0f) return null
+        return (vanishingY / height).takeIf { it in MIN_HORIZON_FRACTION..MAX_HORIZON_FRACTION }
+    }
+
     private fun RawAdasResult.toLaneGeometry(): AdasLaneGeometry? {
         // Grabadora HD parcels the two points of the left edge as 0/3 and the right
         // edge as 1/2. Either edge can be absent, so preserve them independently instead
@@ -403,6 +410,8 @@ internal object GrabadoraHdAdasClient {
     private const val MAX_PARCEL_RESULTS = 32
     private const val RECONNECT_DELAY_MS = 5_000L
     private const val RESULT_STALE_MS = 1_500L
+    private const val MIN_HORIZON_FRACTION = 0.25f
+    private const val MAX_HORIZON_FRACTION = 0.65f
     private const val MAX_DIAGNOSTIC_EVENTS = 80
     private const val MAX_STRUCTURED_SAMPLES = 30
 }
@@ -414,6 +423,8 @@ internal data class AdasSceneState(
     val warningCallbackRegistered: Boolean = false,
     val resultCallbackRegistered: Boolean = false,
     val calibrated: Boolean = false,
+    /** Horizonte medido por la calibración de la cámara; null hasta que termina. */
+    val horizonFraction: Float? = null,
     val logicalWidth: Int = 800,
     val logicalHeight: Int = 450,
     val lane: AdasLaneGeometry? = null,
