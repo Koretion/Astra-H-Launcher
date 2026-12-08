@@ -59,13 +59,16 @@ internal object Vehicle3dOffscreenEngine {
     const val MODEL_ASSET = "vehicle3d/astra_h_gtc_v45.glb"
     private const val WIDTH = Vehicle3dFrame.WIDTH
     private const val HEIGHT = Vehicle3dFrame.HEIGHT
-    private const val FRAME_INTERVAL_MS = 50L
+    /**
+     * ~12 fps. A 20 fps la TS10 nunca pasó de 11-12 con Waze y la dashcam activos, y el intento
+     * solo alargaba los fotogramas (44-110 ms) a costa de la GPU que comparte con Waze.
+     */
+    private const val FRAME_INTERVAL_MS = 83L
     /**
      * Parte máxima del tiempo que el 3D puede tener ocupada la GPU. En la TS10 un fotograma tarda
-     * ~55 ms: encadenarlos sin pausa dejaba la GPU al 100 % y Waze, Spotify y la barra de QF
-     * (SystemUI) tardaban en dibujar o se quedaban en blanco.
+     * 45-110 ms: con el 60 % Waze, Spotify y la barra de QF (SystemUI) seguían tardando en dibujar.
      */
-    private const val MAX_GPU_DUTY = 0.6f
+    private const val MAX_GPU_DUTY = 0.4f
     /** Cadencia reducida mientras arranca una app en el panel derecho. */
     private const val YIELD_INTERVAL_MS = 250L
     private const val YIELD_DURATION_MS = 6_000L

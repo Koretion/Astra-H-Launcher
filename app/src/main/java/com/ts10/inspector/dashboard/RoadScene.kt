@@ -128,7 +128,7 @@ internal fun RuntimeVehicleView(
         VehicleView(
             state,
             adasState,
-            if (forwardCameraSelected && LocalVisionPipeline.objectsEnabled) {
+            if (forwardCameraSelected && LocalVisionPipeline.objectsWanted()) {
                 localVision.trackedObjects.filterNot { it.kind == RoadObjectKind.TRAFFIC_LIGHT }
             } else {
                 emptyList()

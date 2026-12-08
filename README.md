@@ -68,8 +68,9 @@ Taken on a real TS10 in an Opel Astra H. The map is blurred and the driver's nam
 - **Phone:** Bluetooth calls through the head unit.
 - **Driving:** speed limit and road context from OpenStreetMap, speed warning chime and weather
   from Open-Meteo.
-- **Cameras and vision:** USB camera or dashcam, and an on-device visual aid with object and lane
-  detection. It is **informational only**, not an ADAS.
+- **Cameras and vision:** USB camera or dashcam. Optional on-device object detection that shows the
+  vehicle ahead; it is off by default because the TS10 cannot run it smoothly alongside
+  navigation and music. It is **informational only**, not an ADAS.
 - **Trips:** local SQLite log and optional upload to your own Google Sheets spreadsheet.
 - **Driver profiles**, recognised by the ignition key (with the GMLAN-USB).
 - **Languages:** English, Spanish, German, French, Italian, Portuguese, Dutch and Polish; follows Android

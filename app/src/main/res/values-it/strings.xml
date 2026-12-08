@@ -849,13 +849,13 @@
     <string name="fueltype_98">Benzina 98 E5</string>
     <string name="fueltype_diesel">Gasolio</string>
     <string name="fueltype_diesel_premium">Gasolio premium</string>
-    <string name="adv_hint">Strumenti tecnici di visione e contesto stradale.</string>
+    <string name="adv_hint">Strumenti tecnici di visione e contesto stradale. Disattivati per impostazione predefinita: la TS10 non riesce a gestirli insieme a navigazione e musica.</string>
     <string name="adv_local_vision">Visione locale</string>
     <string name="adv_vision_source">Fonte di visione</string>
     <string name="adv_capture_format">Formato di acquisizione</string>
     <string name="adv_usb_camera">Fotocamera USB</string>
     <string name="adv_objects">Oggetti, persone e semafori</string>
-    <string name="adv_objects_hint">Sperimentale; se disattivato la visione si dedica a linee e cambi di corsia</string>
+    <string name="adv_objects_hint">Sperimentale; mostra solo il veicolo davanti da 10 km/h e rallenta la TS10</string>
     <string name="adv_vision_evidence">Salva immagini dei rilevamenti</string>
     <string name="adv_vision_evidence_hint">Salva ritagli di cartelli e semafori in Pictures/AstraVision per migliorare il riconoscimento. Non serve al funzionamento del launcher; le immagini più vecchie di 14 giorni vengono eliminate.</string>
     <string name="adv_vision_evidence_delete">Elimina immagini salvate</string>

@@ -850,13 +850,13 @@
     <string name="fueltype_98">Petrol 98 E5</string>
     <string name="fueltype_diesel">Diesel</string>
     <string name="fueltype_diesel_premium">Premium diesel</string>
-    <string name="adv_hint">Technical tools for vision and road context.</string>
+    <string name="adv_hint">Technical tools for vision and road context. Off by default: the TS10 cannot run them smoothly alongside navigation and music.</string>
     <string name="adv_local_vision">Local vision</string>
     <string name="adv_vision_source">Vision source</string>
     <string name="adv_capture_format">Capture format</string>
     <string name="adv_usb_camera">USB camera</string>
     <string name="adv_objects">Objects, people and traffic lights</string>
-    <string name="adv_objects_hint">Experimental; when off, vision is dedicated to lane lines and lane changes</string>
+    <string name="adv_objects_hint">Experimental; shows only the vehicle ahead from 10 km/h and slows down the TS10</string>
     <string name="adv_vision_evidence">Save detection images</string>
     <string name="adv_vision_evidence_hint">Saves crops of signs and traffic lights in Pictures/AstraVision to improve recognition. Not needed for the launcher to work; images older than 14 days are deleted.</string>
     <string name="adv_vision_evidence_delete">Delete saved images</string>

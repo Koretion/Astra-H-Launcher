@@ -71,4 +71,15 @@ class RoadObjectLayoutTest {
         assertEquals(-1f, arrangeRoadObjects(listOf(oncoming), 1, 0, twoWay = true).single().lateralLanes)
         assertTrue(arrangeRoadObjects(listOf(oncoming), 1, 0).isEmpty())
     }
+
+    @Test
+    fun onlyTheNearestObjectInOwnLaneIsKept() {
+        val placed = listOf(
+            car(1, 0f, 30f).copy(egoLane = true),
+            car(2, 0f, 12f).copy(egoLane = true),
+            car(3, -1f, 5f),
+        )
+        assertEquals(listOf(2L), nearestAhead(placed).map { it.id })
+        assertTrue(nearestAhead(listOf(car(3, -1f, 5f))).isEmpty())
+    }
 }

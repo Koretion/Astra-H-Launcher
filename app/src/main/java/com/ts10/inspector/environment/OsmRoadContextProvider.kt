@@ -315,12 +315,16 @@ internal object OsmRoadContextProvider {
         // fails, the official OSM map API supplies a deliberately small local envelope.
         val index = nextOverpassUrlIndex % OVERPASS_URLS.size
         nextOverpassUrlIndex = (index + 1) % OVERPASS_URLS.size
-        val overpass = runCatching { requestWaysFrom(OVERPASS_URLS[index], body) }
-        overpass.getOrNull()?.let { response ->
-            val ways = parseOsmRoadResponse(response)
+        // Un espejo saturado puede responder 200 con un aviso en XML en vez de JSON: se trata
+        // como fallo de Overpass para que actúe el respaldo, no como error de toda la consulta.
+        val overpass = runCatching {
+            val response = requestWaysFrom(OVERPASS_URLS[index], body)
+            Triple(response, parseOsmRoadResponse(response), parseOsmRoadNodes(response))
+        }
+        overpass.getOrNull()?.let { (response, ways, nodes) ->
             if (ways.isNotEmpty()) {
                 val country = runCatching { parseOsmCountryCode(response) }.getOrNull()
-                return RoadEnvelope(ways, parseOsmRoadNodes(response), country, response, "Overpass")
+                return RoadEnvelope(ways, nodes, country, response, "Overpass")
             }
         }
         val overpassError = overpass.exceptionOrNull()?.uiText() ?: UiText.of(R.string.osm_no_ways_response)

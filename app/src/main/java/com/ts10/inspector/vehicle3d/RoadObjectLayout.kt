@@ -72,6 +72,14 @@ internal fun arrangeRoadObjects(
     }.map { item -> if (item.egoLane && collisionRisk(item)) item.copy(danger = true) else item }
 }
 
+/**
+ * Deja solo el obstáculo más cercano del carril propio. Con ~1 detección por segundo en la TS10,
+ * los demás coches se pintaban saltando o desplazados; el de delante es el único útil y el que
+ * lleva el aviso de riesgo.
+ */
+internal fun nearestAhead(objects: List<Vehicle3dRoadObject>): List<Vehicle3dRoadObject> =
+    listOfNotNull(objects.filter { it.egoLane }.minByOrNull { it.aheadMeters })
+
 /** Tiempo hasta alcanzarlo al ritmo de acercamiento medido, sin depender de los avisos de la cámara. */
 internal fun collisionRisk(item: Vehicle3dRoadObject): Boolean {
     if (item.kind == Vehicle3dRoadObjectKind.PERSON && item.aheadMeters > DANGER_PERSON_METERS) return false

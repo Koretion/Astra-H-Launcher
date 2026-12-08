@@ -849,13 +849,13 @@
     <string name="fueltype_98">Essence SP98-E5</string>
     <string name="fueltype_diesel">Gazole</string>
     <string name="fueltype_diesel_premium">Gazole premium</string>
-    <string name="adv_hint">Outils techniques de vision et de contexte routier.</string>
+    <string name="adv_hint">Outils techniques de vision et de contexte routier. Désactivés par défaut : la TS10 ne peut pas les faire tourner avec la navigation et la musique.</string>
     <string name="adv_local_vision">Vision locale</string>
     <string name="adv_vision_source">Source de vision</string>
     <string name="adv_capture_format">Format de capture</string>
     <string name="adv_usb_camera">Caméra USB</string>
     <string name="adv_objects">Objets, personnes et feux</string>
-    <string name="adv_objects_hint">Expérimental ; désactivé, la vision se consacre aux lignes et changements de voie</string>
+    <string name="adv_objects_hint">Expérimental ; affiche seulement le véhicule devant à partir de 10 km/h et ralentit la TS10</string>
     <string name="adv_vision_evidence">Enregistrer les images de détection</string>
     <string name="adv_vision_evidence_hint">Enregistre des extraits de panneaux et de feux dans Pictures/AstraVision pour améliorer la reconnaissance. Inutile au fonctionnement du launcher ; les images de plus de 14 jours sont supprimées.</string>
     <string name="adv_vision_evidence_delete">Supprimer les images enregistrées</string>

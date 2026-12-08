@@ -107,7 +107,7 @@ internal fun StringBuilder.appendOffscreenOpengl3dSection(context: Context, stat
     field("Render time", offscreen3d.renderMs?.let { "$it ms" } ?: "--")
     val stats = offscreen3d.stats
     fun f(value: Float) = "%.1f".format(java.util.Locale.US, value)
-    field("Target interval", "50 ms (20 fps), fixed cadence")
+    field("Target interval", "83 ms (12 fps), GPU duty <= 40%, no MSAA")
     field("Last minute frames", stats.frames)
     field("Last minute fps", f(stats.fps))
     field("Frame interval avg", "${f(stats.intervalAvgMs)} ms")

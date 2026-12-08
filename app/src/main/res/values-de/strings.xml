@@ -849,13 +849,13 @@
     <string name="fueltype_98">Super Plus 98 E5</string>
     <string name="fueltype_diesel">Diesel</string>
     <string name="fueltype_diesel_premium">Premium-Diesel</string>
-    <string name="adv_hint">Technische Werkzeuge für Bilderkennung und Straßenkontext.</string>
+    <string name="adv_hint">Technische Werkzeuge für Bilderkennung und Straßenkontext. Standardmäßig aus: Die TS10 schafft sie nicht flüssig neben Navigation und Musik.</string>
     <string name="adv_local_vision">Lokale Bilderkennung</string>
     <string name="adv_vision_source">Bildquelle</string>
     <string name="adv_capture_format">Aufnahmeformat</string>
     <string name="adv_usb_camera">USB-Kamera</string>
     <string name="adv_objects">Objekte, Personen und Ampeln</string>
-    <string name="adv_objects_hint">Experimentell; aus = Bilderkennung nur für Fahrstreifen und Spurwechsel</string>
+    <string name="adv_objects_hint">Experimentell; zeigt nur das vorausfahrende Fahrzeug ab 10 km/h und verlangsamt die TS10</string>
     <string name="adv_vision_evidence">Erkennungsbilder speichern</string>
     <string name="adv_vision_evidence_hint">Speichert Ausschnitte von Schildern und Ampeln in Pictures/AstraVision, um die Erkennung zu verbessern. Für den Launcher nicht nötig; Bilder älter als 14 Tage werden gelöscht.</string>
     <string name="adv_vision_evidence_delete">Gespeicherte Bilder löschen</string>

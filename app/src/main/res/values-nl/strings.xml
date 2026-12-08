@@ -849,13 +849,13 @@
     <string name="fueltype_98">Benzine 98 E5</string>
     <string name="fueltype_diesel">Diesel</string>
     <string name="fueltype_diesel_premium">Premium diesel</string>
-    <string name="adv_hint">Technische hulpmiddelen voor beeldherkenning en wegcontext.</string>
+    <string name="adv_hint">Technische hulpmiddelen voor beeldherkenning en wegcontext. Standaard uit: de TS10 kan ze niet soepel naast navigatie en muziek draaien.</string>
     <string name="adv_local_vision">Lokale beeldherkenning</string>
     <string name="adv_vision_source">Beeldbron</string>
     <string name="adv_capture_format">Opnameformaat</string>
     <string name="adv_usb_camera">USB-camera</string>
     <string name="adv_objects">Objecten, personen en verkeerslichten</string>
-    <string name="adv_objects_hint">Experimenteel; uitgeschakeld richt de beeldherkenning zich op rijstrooklijnen en rijstrookwissels</string>
+    <string name="adv_objects_hint">Experimenteel; toont alleen het voertuig voor je vanaf 10 km/u en vertraagt de TS10</string>
     <string name="adv_vision_evidence">Detectiebeelden opslaan</string>
     <string name="adv_vision_evidence_hint">Slaat uitsneden van borden en verkeerslichten op in Pictures/AstraVision om de herkenning te verbeteren. Niet nodig voor de launcher; beelden ouder dan 14 dagen worden verwijderd.</string>
     <string name="adv_vision_evidence_delete">Opgeslagen beelden verwijderen</string>

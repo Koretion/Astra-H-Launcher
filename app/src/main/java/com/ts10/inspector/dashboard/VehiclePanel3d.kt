@@ -38,6 +38,7 @@ import com.ts10.inspector.vehicle.VehicleSignals
 import com.ts10.inspector.vehicle.can.SwWindowAction
 import com.ts10.inspector.vehicle3d.ParkedViewState
 import com.ts10.inspector.vehicle3d.arrangeRoadObjects
+import com.ts10.inspector.vehicle3d.nearestAhead
 import com.ts10.inspector.vehicle3d.Vehicle3dFocus
 import com.ts10.inspector.vehicle3d.Vehicle3dOffscreenEngine
 import com.ts10.inspector.vehicle3d.Vehicle3dRoadObject
@@ -55,7 +56,6 @@ import com.ts10.inspector.vision.TrackedRoadObject
 import com.ts10.inspector.vision.DEFAULT_FRAME_ASPECT
 import com.ts10.inspector.vision.DEFAULT_HORIZON_FRACTION
 import com.ts10.inspector.vision.estimateRoadObjectDistance
-import com.ts10.inspector.vision.LocalVisionLaneDetector
 import com.ts10.inspector.vision.RoadLaneGeometry
 import com.ts10.inspector.vision.estimateRoadObjectLateral
 import com.ts10.inspector.vehicle3d.LANE_WIDTH_METERS
@@ -105,7 +105,6 @@ internal fun Vehicle3dSceneFeeder(
     val cameraState by GrabadoraHdCameraClient.state.collectAsStateWithLifecycle()
     val localVision by LocalVisionObjectDetector.state.collectAsStateWithLifecycle()
     val adas by GrabadoraHdAdasClient.state.collectAsStateWithLifecycle()
-    val laneState by LocalVisionLaneDetector.state.collectAsStateWithLifecycle()
     val road = osmRoad.road
     val roadCurve = resolveRenderedRoadCurve(
         cameraCurve = 0f,
@@ -113,7 +112,7 @@ internal fun Vehicle3dSceneFeeder(
         steeringCurve = roadCurveFromSteering(signals.steeringAngleDegrees?.value, launcherState.speedKmh),
     )
     val motionEstimator = remember { RoadObjectMotionEstimator() }
-    val objectsEnabled = isForwardCameraPosition(cameraState.selectedPosition) && LocalVisionPipeline.objectsEnabled
+    val objectsEnabled = isForwardCameraPosition(cameraState.selectedPosition) && LocalVisionPipeline.objectsWanted()
     // Solo con cada resultado nuevo del detector: las recomposiciones por CAN no son muestras.
     val roadObjects = remember(localVision.lastResultElapsedRealtime, objectsEnabled) {
         if (!objectsEnabled) return@remember emptyList()
@@ -124,7 +123,7 @@ internal fun Vehicle3dSceneFeeder(
                 localVision.trackedObjects,
                 adas.horizonFraction ?: DEFAULT_HORIZON_FRACTION,
                 localVision.frameAspect,
-                laneState.stableLane,
+                null,
                 roadCurve,
             ),
             staleIds = localVision.trackedObjects.filter { it.missedInferences > 0 }.mapTo(HashSet()) { it.id },
@@ -178,7 +177,7 @@ internal fun Vehicle3dSceneFeeder(
             roadLanes,
             if (demo) 0 else activeLane,
             twoWay = twoWay,
-        ),
+        ).let { if (demo) it else nearestAhead(it) },
     )
     val visible = LocalDashboardVisible.current
     // Con el panel oculto no se renderiza; al mostrarlo se envia el estado actual.

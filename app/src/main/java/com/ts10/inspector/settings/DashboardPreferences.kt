@@ -33,7 +33,7 @@ data class DashboardSettings(
     val vehiclePaint: Vehicle3dPaint = Vehicle3dPaint.WHITE,
     val drivingZoomMode: DashboardDrivingZoomMode = DashboardDrivingZoomMode.STANDARD_1X,
     val vehicleSceneMode: VehicleSceneMode = VehicleSceneMode.THREE_D,
-    val localVisionMode: LocalVisionMode = LocalVisionMode.ACTIVE,
+    val localVisionMode: LocalVisionMode = LocalVisionMode.OFF,
     val localVisionSource: LocalVisionSource = LocalVisionSource.DASHCAM,
     val localVisionCaptureMode: LocalVisionCaptureMode = LocalVisionCaptureMode.PRIVATE_GL,
     val localVisionObjectsEnabled: Boolean = false,
@@ -157,6 +157,15 @@ class DashboardPreferences private constructor(private val context: Context) {
             stored.edit()
                 .putString(KEY_VEHICLE_SCENE_MODE, VehicleSceneMode.THREE_D.name)
                 .putBoolean(KEY_VEHICLE_3D_PROMOTED, true)
+                .apply()
+        }
+        // La visión local con la dashcam satura la TS10 (YOLO a ~1 Hz y 3D a 3-12 fps con Waze y
+        // música). Se apaga una vez en todas las instalaciones; queda opcional.
+        if (!stored.getBoolean(KEY_LOCAL_VISION_TRIMMED, false)) {
+            stored.edit()
+                .putString(KEY_LOCAL_VISION_MODE, LocalVisionMode.OFF.name)
+                .putBoolean(KEY_LOCAL_VISION_OBJECTS, false)
+                .putBoolean(KEY_LOCAL_VISION_TRIMMED, true)
                 .apply()
         }
     }
@@ -322,6 +331,7 @@ class DashboardPreferences private constructor(private val context: Context) {
         private const val KEY_LOCAL_VISION_SOURCE = "local_vision_source"
         private const val KEY_LOCAL_VISION_CAPTURE_MODE = "local_vision_capture_mode"
         private const val KEY_LOCAL_VISION_OBJECTS = "local_vision_objects_enabled"
+        private const val KEY_LOCAL_VISION_TRIMMED = "local_vision_trimmed_0_5_15"
         private const val KEY_SPEED_UNIT = "speed_unit"
         private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
         private const val KEY_TIME_FORMAT = "time_format"
@@ -402,10 +412,10 @@ class DashboardPreferences private constructor(private val context: Context) {
             ),
             localVisionMode = runCatching {
                 LocalVisionMode.valueOf(
-                    preferences.getString(KEY_LOCAL_VISION_MODE, LocalVisionMode.ACTIVE.name)
-                        ?: LocalVisionMode.ACTIVE.name,
+                    preferences.getString(KEY_LOCAL_VISION_MODE, LocalVisionMode.OFF.name)
+                        ?: LocalVisionMode.OFF.name,
                 )
-            }.getOrDefault(LocalVisionMode.ACTIVE),
+            }.getOrDefault(LocalVisionMode.OFF),
             localVisionSource = runCatching {
                 LocalVisionSource.valueOf(
                     preferences.getString(KEY_LOCAL_VISION_SOURCE, LocalVisionSource.DASHCAM.name)

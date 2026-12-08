@@ -70,8 +70,9 @@ Tomadas en una TS10 real en un Opel Astra H. El mapa está difuminado y el nombr
 - **Teléfono:** llamadas Bluetooth a través de la radio.
 - **Conducción:** límite de velocidad y contexto vial desde OpenStreetMap, aviso sonoro de
   velocidad y meteorología de Open-Meteo.
-- **Cámaras y visión:** cámara USB o dashcam, y una ayuda visual local con detección de objetos
-  y carriles. Es **informativa**, no un sistema ADAS.
+- **Cámaras y visión:** cámara USB o dashcam. Detección de objetos local y opcional que muestra
+  el vehículo de delante; viene apagada porque la TS10 no puede con ella junto a la navegación y
+  la música. Es **informativa**, no un sistema ADAS.
 - **Trayectos:** registro local en SQLite y subida opcional a una hoja de Google Sheets propia.
 - **Perfiles de conductor** reconocidos por la llave de contacto (con el GMLAN-USB).
 - **Idiomas:** español, inglés, alemán, francés, italiano, portugués, neerlandés y polaco; automático según Android o

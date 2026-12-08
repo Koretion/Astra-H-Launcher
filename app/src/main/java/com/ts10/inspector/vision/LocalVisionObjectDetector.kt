@@ -248,16 +248,9 @@ internal object LocalVisionObjectDetector {
                     recordError("Entrada ${error.javaClass.simpleName}: ${error.message.orEmpty()}")
                     return@post
                 }
-            val speedSignCandidates = detectSpeedSignCandidates(semanticFrame)
-            applicationContext?.let { context ->
-                VisionEvidenceRecorder.recordSpeedCandidates(
-                    context,
-                    semanticFrame,
-                    speedSignCandidates,
-                    timestampElapsed,
-                )
-            }
-            runInference(transform, semanticFrame, speedSignCandidates)
+            // Sin clasificador del número, los candidatos a señal de velocidad solo gastaban CPU
+            // (744 en una sesión, ninguno útil); el límite sale de OSM y del CAN.
+            runInference(transform, semanticFrame, emptyList())
         }
     }
 

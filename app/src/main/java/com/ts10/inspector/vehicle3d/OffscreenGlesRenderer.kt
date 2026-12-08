@@ -337,7 +337,8 @@ internal class OffscreenGlesRenderer(
                 HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
             )
         }.getOrElse { return false }
-        for (samples in intArrayOf(4, 0)) {
+        // Sin MSAA: en la GPU de la TS10 el 4x encarecía cada fotograma y el coche se ve igual a este tamaño.
+        for (samples in intArrayOf(0)) {
             val config = chooseConfig(samples, EGL14.EGL_WINDOW_BIT) ?: continue
             val candidate = createContext(config) ?: continue
             val window = runCatching {
@@ -361,8 +362,7 @@ internal class OffscreenGlesRenderer(
     }
 
     private fun createPbufferOutput() {
-        val config = chooseConfig(samples = 4, EGL14.EGL_PBUFFER_BIT)?.also { multisampled = true }
-            ?: checkNotNull(chooseConfig(samples = 0, EGL14.EGL_PBUFFER_BIT)) { "eglChooseConfig" }
+        val config = checkNotNull(chooseConfig(samples = 0, EGL14.EGL_PBUFFER_BIT)) { "eglChooseConfig" }
         context = checkNotNull(createContext(config)) { "eglCreateContext" }
         surface = EGL14.eglCreatePbufferSurface(
             display, config,

@@ -4,9 +4,13 @@ import com.ts10.inspector.ui.UiText
 import com.ts10.inspector.R
 import android.content.Context
 import android.media.Image
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import com.ts10.inspector.camera.GrabadoraHdCameraClient
 import com.ts10.inspector.diagnostics.TelemetryLog
+import com.ts10.inspector.launcher.LauncherRuntime
 import com.ts10.inspector.settings.DashboardPreferences
 import com.ts10.inspector.settings.LocalVisionCaptureMode
 import com.ts10.inspector.settings.LocalVisionMode
@@ -111,10 +115,7 @@ internal object VisionFrameHub {
             copyMaximumMs = maxOf(mutableState.value.copyMaximumMs, copyNanos / 1_000_000f),
         )
 
-        if (mode == LocalVisionMode.ACTIVE) {
-            LocalVisionLaneDetector.offer(frame)
-            if (LocalVisionPipeline.objectsEnabled) LocalVisionObjectDetector.offer(frame)
-        }
+        if (mode == LocalVisionMode.ACTIVE && LocalVisionPipeline.objectsWanted()) LocalVisionObjectDetector.offer(frame)
         return true
     }
 
@@ -239,16 +240,13 @@ internal object VisionFrameHub {
             copyP95Ms = copyP95Nanos() / 1_000_000f,
             copyMaximumMs = maxOf(mutableState.value.copyMaximumMs, copyNanos / 1_000_000f),
         )
-        if (mode == LocalVisionMode.ACTIVE) {
-            LocalVisionLaneDetector.offer(frame)
-            if (LocalVisionPipeline.objectsEnabled) LocalVisionObjectDetector.offer(frame)
-        }
+        if (mode == LocalVisionMode.ACTIVE && LocalVisionPipeline.objectsWanted()) LocalVisionObjectDetector.offer(frame)
         return true
     }
 }
 
 internal object LocalVisionPipeline {
-    @Volatile var mode: LocalVisionMode = LocalVisionMode.ACTIVE
+    @Volatile var mode: LocalVisionMode = LocalVisionMode.OFF
         private set
     @Volatile var source: LocalVisionSource = LocalVisionSource.DASHCAM
         private set
@@ -291,24 +289,24 @@ internal object LocalVisionPipeline {
         if (source == LocalVisionSource.USB_UVC) UvcDirectVisionProbe.start(context)
     }
 
+    /*
+     * Las líneas de carril por cámara no se calculan: en la TS10 su confianza nunca pasó de ~0,3
+     * con la dashcam y solo restaban CPU a YOLO. El carril sale de intermitentes, volante y OSM.
+     */
     fun applyMode(newMode: LocalVisionMode) {
         mode = newMode
         val context = applicationContext
+        LocalVisionLaneDetector.stop("Camera lanes disabled: not reliable on TS10 hardware")
         when (newMode) {
             LocalVisionMode.ACTIVE -> if (context != null) {
-                LocalVisionLaneDetector.start()
-                if (objectsEnabled) LocalVisionObjectDetector.start(context)
-                else LocalVisionObjectDetector.stop("Objects off; lanes take priority")
+                if (objectsEnabled) startObjectDetector(context)
+                else stopObjectDetector("Objects off")
             }
-            LocalVisionMode.CAPTURE_ONLY -> {
-                LocalVisionObjectDetector.stop("YOLO stopped: capture only")
-                LocalVisionLaneDetector.stop("Lanes stopped: capture only")
-            }
-            LocalVisionMode.OFF -> {
-                LocalVisionObjectDetector.stop("Local vision off")
-                LocalVisionLaneDetector.stop("Local vision off")
-            }
+            LocalVisionMode.CAPTURE_ONLY -> stopObjectDetector("YOLO stopped: capture only")
+            LocalVisionMode.OFF -> stopObjectDetector("Local vision off")
         }
+        // Apagada, tampoco se copia la imagen de la dashcam (lectura de GPU a ~6 fps).
+        GrabadoraHdCameraClient.applyVisionCapture(newMode != LocalVisionMode.OFF)
         TelemetryLog.event("FRAME_HUB", "mode=$newMode")
     }
 
@@ -316,12 +314,45 @@ internal object LocalVisionPipeline {
         objectsEnabled = enabled
         val context = applicationContext
         if (enabled && mode == LocalVisionMode.ACTIVE && context != null) {
-            LocalVisionObjectDetector.start(context)
+            startObjectDetector(context)
         } else {
-            LocalVisionObjectDetector.stop("Objects off; lanes take priority")
+            stopObjectDetector("Objects off")
         }
         TelemetryLog.event("FRAME_HUB", "objectsEnabled=$enabled")
     }
+
+    /** YOLO solo en marcha: parado no aporta y compite con Waze y el 3D por la CPU. */
+    fun objectsWanted(): Boolean =
+        objectsEnabled && LauncherRuntime.state.value.speedKmh >= OBJECTS_MIN_SPEED_KMH
+
+    /**
+     * Al arrancar, YOLO espera a que Waze, el 3D y la dashcam hayan cargado: los peores picos de
+     * inferencia (2,7 s) coincidían con el arranque simultáneo de todo.
+     */
+    private fun startObjectDetector(context: Context) {
+        mainHandler.removeCallbacks(delayedObjectStart)
+        val waitMs = Process.getStartUptimeMillis() + OBJECTS_STARTUP_GRACE_MS - SystemClock.uptimeMillis()
+        if (waitMs > 0L) {
+            TelemetryLog.event("FRAME_HUB", "objects start delayed ${waitMs}ms")
+            mainHandler.postDelayed(delayedObjectStart, waitMs)
+        } else {
+            LocalVisionObjectDetector.start(context)
+        }
+    }
+
+    private fun stopObjectDetector(reason: String) {
+        mainHandler.removeCallbacks(delayedObjectStart)
+        LocalVisionObjectDetector.stop(reason)
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val delayedObjectStart = Runnable {
+        val context = applicationContext ?: return@Runnable
+        if (objectsEnabled && mode == LocalVisionMode.ACTIVE) LocalVisionObjectDetector.start(context)
+    }
+
+    const val OBJECTS_MIN_SPEED_KMH = 10
+    private const val OBJECTS_STARTUP_GRACE_MS = 30_000L
 
     fun applyCaptureMode(newMode: LocalVisionCaptureMode) {
         if (captureMode == newMode) return
@@ -332,7 +363,7 @@ internal object LocalVisionPipeline {
 }
 
 internal data class VisionFrameHubState(
-    val mode: LocalVisionMode = LocalVisionMode.ACTIVE,
+    val mode: LocalVisionMode = LocalVisionMode.OFF,
     val sourceName: String = "--",
     val status: String = "Waiting for frame",
     val offeredFrames: Long = 0L,

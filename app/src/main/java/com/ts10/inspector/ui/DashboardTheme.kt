@@ -96,7 +96,9 @@ fun AstraDashboardTheme(
 
 /**
  * TS10 can update its QF chrome before (or without) publishing UI_MODE_NIGHT to overlays.
- * Las luces leídas por CAN se adelantan 1-2 s al UI_MODE_NIGHT del sistema.
+ * Las luces leídas por CAN se adelantan 1-2 s al UI_MODE_NIGHT del sistema al encenderse, y el
+ * sistema vuelve a claro ~4,5 s después de apagarse (log del 2026-12-08). No se añade histéresis:
+ * la barra de QF y Waze siguen al sistema, y retrasar solo el launcher los dejaría desparejados.
  */
 internal fun automaticDashboardDark(systemDark: Boolean, exteriorLightsOn: Boolean = false): Boolean =
     systemDark || exteriorLightsOn

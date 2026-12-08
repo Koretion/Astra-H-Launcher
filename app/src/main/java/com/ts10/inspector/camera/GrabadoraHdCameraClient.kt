@@ -22,6 +22,7 @@ import com.ts10.inspector.diagnostics.TelemetryLog
 import com.ts10.inspector.diagnostics.appendDiagnosticEvent
 import com.ts10.inspector.diagnostics.diagnosticEventTime
 import com.ts10.inspector.diagnostics.incrementDiagnosticCount
+import com.ts10.inspector.settings.LocalVisionMode
 import com.ts10.inspector.settings.LocalVisionSource
 import com.ts10.inspector.vision.GrabadoraHdSurfaceBridge
 import com.ts10.inspector.vision.GrabadoraHdVisionProbe
@@ -348,7 +349,14 @@ internal object GrabadoraHdCameraClient {
     private fun ensureVisionProbe(cameraId: Int) {
         if (cameraId < 0 || service == null) return
         if (LocalVisionPipeline.source != LocalVisionSource.DASHCAM) return
+        if (LocalVisionPipeline.mode == LocalVisionMode.OFF) return
         GrabadoraHdVisionProbe.start(cameraId, surfaceBridge)
+    }
+
+    /** Engancha o suelta la Surface de visión; la grabación de Grabadora HD no se toca. */
+    fun applyVisionCapture(enabled: Boolean) {
+        if (enabled) mutableState.value.cameraId?.let(::ensureVisionProbe)
+        else GrabadoraHdVisionProbe.stop("Local vision off")
     }
 
     /** Releases only our secondary Surface; Grabadora HD keeps owning and recording its camera. */

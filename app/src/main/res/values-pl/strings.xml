@@ -849,13 +849,13 @@
     <string name="fueltype_98">Benzyna 98 E5</string>
     <string name="fueltype_diesel">Diesel</string>
     <string name="fueltype_diesel_premium">Diesel premium</string>
-    <string name="adv_hint">Narzędzia techniczne do widzenia i kontekstu drogi.</string>
+    <string name="adv_hint">Narzędzia techniczne do widzenia i kontekstu drogi. Domyślnie wyłączone: TS10 nie radzi sobie z nimi razem z nawigacją i muzyką.</string>
     <string name="adv_local_vision">Lokalne widzenie</string>
     <string name="adv_vision_source">Źródło obrazu</string>
     <string name="adv_capture_format">Format przechwytywania</string>
     <string name="adv_usb_camera">Kamera USB</string>
     <string name="adv_objects">Obiekty, osoby i sygnalizacja świetlna</string>
-    <string name="adv_objects_hint">Eksperymentalne; po wyłączeniu widzenie skupia się na liniach pasów i zmianach pasa</string>
+    <string name="adv_objects_hint">Eksperymentalne; pokazuje tylko pojazd z przodu od 10 km/h i spowalnia TS10</string>
     <string name="adv_vision_evidence">Zapisuj obrazy wykryć</string>
     <string name="adv_vision_evidence_hint">Zapisuje wycinki znaków i sygnalizatorów w Pictures/AstraVision, aby ulepszyć rozpoznawanie. Niepotrzebne do działania launchera; obrazy starsze niż 14 dni są usuwane.</string>
     <string name="adv_vision_evidence_delete">Usuń zapisane obrazy</string>

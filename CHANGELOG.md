@@ -5,6 +5,25 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.15 — 2026-12-08
+
+Versión Android: `versionCode 76`, `versionName 0.5.15`.
+
+- Fluidez en la TS10: con Waze, música y la dashcam grabando, la 0.5.14 dejaba el coche 3D a
+  3-12 fps, con huecos de hasta 1,2 s, y YOLO a una detección por segundo. Esta versión
+  recorta lo que este hardware no puede mover con fluidez.
+- Visión local apagada por defecto, también en las instalaciones existentes (una sola vez).
+  Mientras está apagada no se captura imagen de la dashcam.
+- Fuera las líneas de carril por cámara (confianza máxima de 0,28) y los candidatos a señal de
+  velocidad sin lectura del número. El carril sale de intermitentes, volante y OSM; el límite,
+  de OSM.
+- Detección de objetos opcional: arranca 30 s después del launcher, solo trabaja desde 10 km/h
+  y en el 3D muestra únicamente el vehículo de delante, con su aviso rojo orientativo.
+- Coche 3D más ligero: modelo de 129k a 81k triángulos sin cambio visible, sin MSAA y con un
+  tope de 12 fps y del 40 % de la GPU para dejar sitio a Waze.
+- OSM: si un servidor Overpass responde con un aviso en XML en vez de datos, se usa la API
+  oficial de OpenStreetMap como respaldo en lugar de quedarse sin límite de velocidad.
+
 ## 0.5.14 — 2026-12-07
 
 Versión Android: `versionCode 75`, `versionName 0.5.14`.
