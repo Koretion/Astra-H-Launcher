@@ -210,6 +210,8 @@
     <string name="apps_media_access_ok">Ligado: mostra a faixa atual e corrige os botões do volante no Spotify</string>
     <string name="apps_media_access_waiting">Permitido, mas o Android ainda não o ligou. Se continuar assim, desative e volte a ativar o acesso</string>
     <string name="apps_media_access_missing">Sem permissão: os botões do volante estão invertidos no Spotify. Toque e permita o acesso a esta aplicação</string>
+    <string name="apps_autoplay_on_start">Reproduzir música ao arrancar</string>
+    <string name="apps_autoplay_on_start_hint">Retoma a app de música ativa ou predefinida ao arrancar o carro</string>
     <string name="apps_fused_location">Localização combinada da Google</string>
     <string name="apps_fused_location_hint">Apoio opcional ao GPS; os Google Play Services processam a localização precisa</string>
     <string name="apps_fused_location_off">Desativada por predefinição. GPS, rede e localização passiva continuam ativos sem Google Fused.</string>

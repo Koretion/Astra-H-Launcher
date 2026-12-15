@@ -1,11 +1,12 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("androidx.baselineprofile")
 }
 
 // Unico punto que se modifica al preparar una nueva entrega.
-val astraVersionCode = 76
-val astraVersionName = "0.5.15"
+val astraVersionCode = 77
+val astraVersionName = "0.5.16"
 
 // Repositorio de GitHub del que se descargan las actualizaciones del launcher.
 val updateRepository = providers.gradleProperty("updateRepository").orNull ?: "Koretion/Astra-H-Launcher"
@@ -141,6 +142,9 @@ dependencies {
     implementation("com.herohan:UVCAndroid:1.0.13")
     implementation("com.google.ai.edge.litert:litert:1.4.0")
 
+    // Instala el Baseline Profile en las APK instaladas fuera de Play Store.
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
+    baselineProfile(project(":baselineprofile"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 

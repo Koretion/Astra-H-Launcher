@@ -25,6 +25,8 @@ data class DashboardSettings(
     val onlineWeatherEnabled: Boolean = true,
     val language: AppLanguage = AppLanguage.AUTO,
     val fusedLocationEnabled: Boolean = false,
+    /** Dar al play a la fuente de música activa (o la predeterminada) al arrancar el coche. */
+    val autoPlayMediaOnStart: Boolean = false,
     val qfDoorPopupEnabled: Boolean = false,
     val qfClimatePopupEnabled: Boolean = false,
     val qfDataShareSteeringEnabled: Boolean = false,
@@ -231,6 +233,10 @@ class DashboardPreferences private constructor(private val context: Context) {
         preferences.edit().putBoolean(KEY_FUSED_LOCATION, enabled).apply()
     }
 
+    fun setAutoPlayMediaOnStart(enabled: Boolean) {
+        preferences.edit().putBoolean(KEY_AUTO_PLAY_MEDIA, enabled).apply()
+    }
+
     fun setQfDoorPopupEnabled(enabled: Boolean) {
         preferences.edit().putBoolean(KEY_QF_DOOR_POPUP, enabled).apply()
     }
@@ -317,6 +323,7 @@ class DashboardPreferences private constructor(private val context: Context) {
         private const val KEY_PANEL_PACKAGES = "panel_packages"
         private const val KEY_ONLINE_WEATHER = "online_weather"
         private const val KEY_FUSED_LOCATION = "fused_location_enabled"
+        private const val KEY_AUTO_PLAY_MEDIA = "auto_play_media_on_start"
         private const val KEY_QF_DOOR_POPUP = "qf_door_popup_enabled"
         private const val KEY_QF_CLIMATE_POPUP = "qf_climate_popup_enabled"
         private const val KEY_QF_DATA_SHARE_STEERING = "qf_data_share_steering_enabled"
@@ -383,6 +390,7 @@ class DashboardPreferences private constructor(private val context: Context) {
                 AppLanguage.valueOf(preferences.getString(KEY_LANGUAGE, null) ?: AppLanguage.AUTO.name)
             }.getOrDefault(AppLanguage.AUTO),
             fusedLocationEnabled = preferences.getBoolean(KEY_FUSED_LOCATION, false),
+            autoPlayMediaOnStart = preferences.getBoolean(KEY_AUTO_PLAY_MEDIA, false),
             qfDoorPopupEnabled = preferences.getBoolean(KEY_QF_DOOR_POPUP, false),
             qfClimatePopupEnabled = preferences.getBoolean(KEY_QF_CLIMATE_POPUP, false),
             qfDataShareSteeringEnabled = preferences.getBoolean(KEY_QF_DATA_SHARE_STEERING, false),

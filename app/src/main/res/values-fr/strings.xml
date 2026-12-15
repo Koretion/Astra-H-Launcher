@@ -210,6 +210,8 @@
     <string name="apps_media_access_ok">Connecté : affiche le titre en cours et corrige les boutons du volant dans Spotify</string>
     <string name="apps_media_access_waiting">Autorisé, mais pas encore connecté par Android. Si cela persiste, désactivez puis réactivez l’accès</string>
     <string name="apps_media_access_missing">Non autorisé : les boutons du volant sont inversés dans Spotify. Touchez et autorisez l’accès à cette application</string>
+    <string name="apps_autoplay_on_start">Lire la musique au démarrage</string>
+    <string name="apps_autoplay_on_start_hint">Relance l’app de musique active ou par défaut au démarrage de la voiture</string>
     <string name="apps_fused_location">Localisation combinée de Google</string>
     <string name="apps_fused_location_hint">Secours GPS facultatif ; les services Google Play traitent la position précise</string>
     <string name="apps_fused_location_off">Désactivée par défaut. GPS, réseau et localisation passive restent actifs sans Google Fused.</string>

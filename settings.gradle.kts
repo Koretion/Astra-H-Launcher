@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "TS10 CAN Input Inspector"
 include(":app")
+include(":baselineprofile")

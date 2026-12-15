@@ -19,6 +19,7 @@ class CarStartupReceiver : BroadcastReceiver() {
             DriverProfilePreferences.get(context.applicationContext).requestAccSelector()
         }
         recoverLauncherAfterCarStartup(context.applicationContext)
+        MediaRuntime.autoPlayOnCarStart(context, intent.action.orEmpty())
     }
 
     private companion object {

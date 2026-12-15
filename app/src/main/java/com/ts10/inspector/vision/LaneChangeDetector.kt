@@ -2,6 +2,7 @@ package com.ts10.inspector.vision
 
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.tan
 
 /** One 10 Hz observation of everything that can reveal a lane change. */
@@ -16,6 +17,8 @@ internal data class LaneChangeSample(
     val lane: RoadLaneGeometry?,
     /** OSM lanes in the travel direction; null when the road is unknown. */
     val lanesInTravelDirection: Int?,
+    /** Curvatura OSM en la posición del coche (rad/m, izquierda positiva); null si no es fiable. */
+    val roadCurvaturePerM: Float? = null,
 )
 
 /**
@@ -34,7 +37,11 @@ internal data class LaneChangeSample(
  *   original heading after peaking below ~20 deg, a turn rotates 30-90 deg.
  *
  * Decision: an indicator opens the window; the steering S-shape or the camera (line crossing, or
- * excursion and recentring towards that side) confirms it; OSM bounds the index. Every window ends
+ * excursion and recentring towards that side) confirms it; OSM bounds the index.
+ * (2026-12-13) In a bend the wheel already holds the curve, so a change to the outside never
+ * counter-steers past the straight-ahead baseline and the heading looks like a turn. The steering
+ * the OSM curvature demands is subtracted first: both the S-shape and the heading are measured
+ * against the road, not against a straight line. Every window ends
  * in one `LANE_CHANGE` log line with all the evidence, so real drives can tune the thresholds.
  */
 internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
@@ -47,7 +54,9 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
     private class SteeringPoint(val atMs: Long, val deg: Float)
     private val steeringHistory = ArrayDeque<SteeringPoint>()
 
-    private class Episode(val side: Int, val startMs: Long, val baselineDeg: Float?, val startKmh: Float) {
+    private class Episode(val side: Int, val startMs: Long, var baselineDeg: Float?, val startKmh: Float) {
+        /** El volante aún vuelve de un giro (salida de rotonda): la línea base espera a la recta. */
+        var settling = false
         var lastIndicatorMs = startMs
         var towardMs: Long? = null
         var counterMs: Long? = null
@@ -61,6 +70,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         var cameraFrames = 0
         var headingRad = 0.0
         var maxAbsHeadingDeg = 0f
+        var maxAbsRoadSteerDeg = 0f
         var lastHeadingMs = startMs
         val turn: Boolean get() = maxAbsHeadingDeg > MAX_LANE_CHANGE_HEADING_DEG
     }
@@ -69,11 +79,14 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
     private var lastCameraMs = 0L
     /** Lectura del volante en recta, aprendida a velocidad de carretera (sensor del Astra: ~+4.5). */
     private var straightOffsetDeg = DEFAULT_STRAIGHT_OFFSET_DEG
+    /** Volante que pide la curva de OSM, suavizado: OSM cambia a saltos con cada fix GPS. */
+    private var roadSteerDeg = 0f
 
     fun reset() {
         laneFromRight = 0
         laneCount = 1
         pendingCount = null
+        roadSteerDeg = 0f
         steeringHistory.clear()
         episode = null
         lastCameraOffset = null
@@ -81,7 +94,10 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
 
     fun update(sample: LaneChangeSample): Int {
         updateLaneCount(sample)
-        sample.steeringDeg?.let { steeringHistory.addLast(SteeringPoint(sample.nowMs, it)) }
+        roadSteerDeg += (curveSteeringDeg(sample.roadCurvaturePerM) - roadSteerDeg) * ROAD_STEER_SMOOTHING
+        // Volante relativo a la vía: en recta coincide con la lectura del CAN.
+        val steering = sample.steeringDeg?.minus(roadSteerDeg)
+        steering?.let { steeringHistory.addLast(SteeringPoint(sample.nowMs, it)) }
         learnStraightOffset(sample)
         while (steeringHistory.isNotEmpty() && sample.nowMs - steeringHistory.first().atMs > HISTORY_MS) {
             steeringHistory.removeFirst()
@@ -112,7 +128,8 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
             return laneFromRight
         }
 
-        observeSteering(current, sample)
+        current.maxAbsRoadSteerDeg = maxOf(current.maxAbsRoadSteerDeg, abs(roadSteerDeg))
+        observeSteering(current, steering, sample)
         observeCamera(current, cameraOffset, sample.nowMs)
         lastCameraOffset = cameraOffset
         if (cameraOffset != null) lastCameraMs = sample.nowMs
@@ -156,13 +173,22 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
     }
 
     private fun open(side: Int, sample: LaneChangeSample, carriedBaseline: Float? = null): Episode {
-        val replay = carriedBaseline == null
-        val baseline = carriedBaseline ?: steeringHistory
+        val window = steeringHistory
             .filter { sample.nowMs - it.atMs in BASELINE_FROM_MS..BASELINE_TO_MS }
             .map { it.deg }
             .sorted()
-            .let { if (it.isEmpty()) null else it[it.size / 2] }
+        // Captura del 2026-12-13: cambios a la izquierda justo al salir de una rotonda. La mediana
+        // recogía el volante deshaciendo la salida (-60 / +28 grados) y los rechazaba como giro.
+        val unwinding = carriedBaseline == null && window.isNotEmpty() &&
+            window.last() - window.first() > MAX_STEADY_SPAN_DEG
+        val replay = carriedBaseline == null && !unwinding
+        val baseline = when {
+            carriedBaseline != null -> carriedBaseline
+            unwinding -> null
+            else -> window.let { if (it.isEmpty()) null else it[it.size / 2] }
+        }
         return Episode(side, sample.nowMs, baseline, sample.speedKmh).also {
+            it.settling = unwinding
             episode = it
             // The driver often starts steering just before the first flash reaches the CAN.
             if (replay) steeringHistory.filter { point -> sample.nowMs - point.atMs <= PRE_START_MS }
@@ -170,10 +196,15 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         }
     }
 
-    private fun observeSteering(episode: Episode, sample: LaneChangeSample) {
+    private fun observeSteering(episode: Episode, steering: Float?, sample: LaneChangeSample) {
         episode.minKmh = minOf(episode.minKmh, sample.speedKmh)
-        val deg = sample.steeringDeg ?: return
+        val deg = steering ?: return
         integrateHeading(episode, deg, sample)
+        if (episode.settling) {
+            if (abs(deg - straightOffsetDeg) > SETTLED_DEG) return
+            episode.settling = false
+            episode.baselineDeg = straightOffsetDeg
+        }
         observeSteeringValue(episode, deg, sample.nowMs, sample.speedKmh)
     }
 
@@ -258,7 +289,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
             String.format(
                 Locale.US,
                 "decision=%s side=%s durationMs=%d speedKmh=%.0f minKmh=%.0f steering=%s baseline=%s " +
-                    "maxSteerDelta=%.1f maxHeading=%.0f toward=%s counter=%s camera=%s cameraFrames=%d lanes=%d fromRight=%d->%d",
+                    "maxSteerDelta=%.1f maxHeading=%.0f roadSteer=%.1f toward=%s counter=%s camera=%s cameraFrames=%d lanes=%d fromRight=%d->%d",
                 if (reason == null) "commit" else "reject:$reason",
                 if (episode.side == LEFT) "left" else "right",
                 sample.nowMs - episode.startMs,
@@ -274,6 +305,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
                 episode.baselineDeg?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
                 episode.maxSteerDeltaDeg,
                 episode.maxAbsHeadingDeg,
+                episode.maxAbsRoadSteerDeg,
                 episode.towardMs?.let { "+${it - episode.startMs}ms" } ?: "--",
                 episode.counterMs?.let { "+${it - episode.startMs}ms" } ?: "--",
                 when {
@@ -300,6 +332,10 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         const val BASELINE_TO_MS = 2_500L
         const val PRE_START_MS = 1_000L
         const val CLOSE_AFTER_INDICATOR_MS = 4_000L
+        /** Más recorrido en la ventana de la línea base indica que el volante aún se movía. */
+        const val MAX_STEADY_SPAN_DEG = 10f
+        /** Distancia a la lectura en recta a partir de la cual el volante se da por enderezado. */
+        const val SETTLED_DEG = 6f
         /** Por debajo, el volante ya no sigue la trayectoria (maniobras de aparcamiento). */
         const val MIN_SPEED_KMH = 10f
         const val HIGH_SPEED_KMH = 60f
@@ -322,6 +358,16 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         const val OFFSET_LEARN_MIN_KMH = 50f
         const val OFFSET_LEARN_WINDOW_DEG = 6f
         const val OFFSET_LEARN_RATE = 0.01f
+        /** Fracción por muestra de 100 ms (~0,5 s de constante de tiempo). */
+        const val ROAD_STEER_SMOOTHING = 0.2f
+        /** Curvas más cerradas (radio < 120 m) son cruces o ramales: no se compensan. */
+        const val MAX_COMPENSATED_CURVATURE = 1f / 120f
+
+        /** Ángulo de volante (izquierda positiva) que pide una curva de [curvature] rad/m. */
+        fun curveSteeringDeg(curvature: Float?): Float {
+            val k = curvature?.takeIf { abs(it) <= MAX_COMPENSATED_CURVATURE } ?: return 0f
+            return Math.toDegrees(atan(WHEELBASE_M * k)).toFloat() * STEERING_RATIO
+        }
 
         /** El volante necesario para el mismo desplazamiento crece con 1/v². */
         fun maxSteerDeltaDeg(kmh: Float): Float {

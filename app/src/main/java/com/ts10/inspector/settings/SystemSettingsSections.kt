@@ -217,6 +217,15 @@ internal fun ApplicationsSection(
         item { MediaAccessRow(layout) }
         item {
             ToggleRow(
+                stringResource(R.string.apps_autoplay_on_start),
+                stringResource(R.string.apps_autoplay_on_start_hint),
+                settings.autoPlayMediaOnStart,
+                layout,
+                preferences::setAutoPlayMediaOnStart,
+            )
+        }
+        item {
+            ToggleRow(
                 stringResource(R.string.apps_fused_location),
                 stringResource(R.string.apps_fused_location_hint),
                 settings.fusedLocationEnabled,

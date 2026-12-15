@@ -187,6 +187,32 @@ class OsmRoadContextProviderTest {
     }
 
     @Test
+    fun `curvature at the car matches a right bend radius and flips with direction`() {
+        // Arc of radius 200 m turning right (clockwise) from north, nodes every 10 m.
+        val radius = 200.0
+        val geometry = (0..12).map { i ->
+            val angle = i * 10.0 / radius
+            val east = radius * (1 - kotlin.math.cos(angle))
+            val north = radius * kotlin.math.sin(angle)
+            OsmCoordinate(40.0 + north / 111_320.0, -3.0 + east / (111_320.0 * kotlin.math.cos(Math.toRadians(40.0))))
+        }
+        val car = geometry[6]
+        val forward = roadCurvatureAtPosition(geometry, 6, forward = true, car.latitude, car.longitude)
+        val backward = roadCurvatureAtPosition(geometry, 6, forward = false, car.latitude, car.longitude)
+        assertEquals(-1.0 / radius, forward!!.toDouble(), 0.0008)
+        assertEquals(1.0 / radius, backward!!.toDouble(), 0.0008)
+    }
+
+    @Test
+    fun `curvature at the car is zero on a straight road and unknown on a short stub`() {
+        val straight = listOf(OsmCoordinate(40.0, -3.0), OsmCoordinate(40.0002, -3.0), OsmCoordinate(40.0004, -3.0),
+            OsmCoordinate(40.0006, -3.0))
+        assertEquals(0f, roadCurvatureAtPosition(straight, 1, true, 40.0003, -3.0)!!, 1e-5f)
+        val stub = listOf(OsmCoordinate(40.0, -3.0), OsmCoordinate(40.00005, -3.0))
+        assertEquals(null, roadCurvatureAtPosition(stub, 0, true, 40.00002, -3.0))
+    }
+
+    @Test
     fun `derives a right bend from road geometry ahead`() {
         val geometry = listOf(
             OsmCoordinate(40.0000, -3.0000),

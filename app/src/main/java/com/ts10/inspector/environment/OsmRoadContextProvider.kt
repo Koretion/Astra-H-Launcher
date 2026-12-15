@@ -61,6 +61,11 @@ internal data class OsmRoadContext(
     val headingDifferenceDegrees: Double?,
     val curvature: Float,
     val tags: Map<String, String>,
+    /**
+     * Curvatura de la vía en la posición del coche (rad/m, positiva a la izquierda), medida a lo
+     * largo de la geometría en sentido de marcha; null si el tramo es demasiado corto.
+     */
+    val curvatureAtCarPerMeter: Float? = null,
     /** Próxima señal de OSM por delante (rotonda, STOP, semáforo...), si hay alguna cerca. */
     val upcoming: UpcomingRoadFeature? = null,
 )
@@ -692,6 +697,8 @@ internal fun matchOsmRoad(
         distanceMeters = selected.distance,
         headingDifferenceDegrees = selected.headingDifference,
         segmentIndex = selected.segmentIndex,
+        latitude = latitude,
+        longitude = longitude,
     ).let {
         val actualForward = selected.forward && effectiveOneway(selected.way.tags) >= 0
         val upcoming = findUpcomingRoadFeature(
@@ -843,6 +850,8 @@ private fun OsmRoadWay.toRoadContext(
     distanceMeters: Double,
     headingDifferenceDegrees: Double?,
     segmentIndex: Int,
+    latitude: Double,
+    longitude: Double,
 ): OsmRoadContext {
     val onewayValue = effectiveOneway(tags)
     val actualForward = if (onewayValue < 0) false else forward
@@ -866,8 +875,58 @@ private fun OsmRoadWay.toRoadContext(
         headingDifferenceDegrees = headingDifferenceDegrees,
         curvature = roadCurvatureAhead(geometry, segmentIndex, actualForward),
         tags = tags,
+        curvatureAtCarPerMeter = roadCurvatureAtPosition(geometry, segmentIndex, actualForward, latitude, longitude),
     )
 }
+
+/**
+ * Curvatura media de la vía en [halfWindowMeters] por detrás y por delante del punto del tramo
+ * [segmentIndex] más cercano al coche: giro del rumbo de la geometría dividido por la distancia
+ * recorrida. Rad/m con signo positivo a la izquierda; null con menos de [MIN_CURVATURE_SPAN_M].
+ */
+internal fun roadCurvatureAtPosition(
+    geometry: List<OsmCoordinate>,
+    segmentIndex: Int,
+    forward: Boolean,
+    latitude: Double,
+    longitude: Double,
+    halfWindowMeters: Double = CURVATURE_HALF_WINDOW_M,
+): Float? {
+    if (geometry.size < 2 || segmentIndex !in 0..geometry.size - 2) return null
+    val longitudeScale = 111_320.0 * cos(Math.toRadians(latitude))
+    val points = geometry.map { Pair((it.longitude - longitude) * longitudeScale, (it.latitude - latitude) * 111_320.0) }
+        .let { if (forward) it else it.reversed() }
+    val index = if (forward) segmentIndex else geometry.size - 2 - segmentIndex
+    fun length(i: Int) = hypot(points[i + 1].first - points[i].first, points[i + 1].second - points[i].second)
+    fun bearing(i: Int) = Math.toDegrees(atan2(points[i + 1].first - points[i].first, points[i + 1].second - points[i].second))
+    val segmentLength = length(index)
+    if (segmentLength <= 0.01) return null
+    val (ax, ay) = points[index]
+    val (bx, by) = points[index + 1]
+    val fraction = ((-ax * (bx - ax) - ay * (by - ay)) / (segmentLength * segmentLength)).coerceIn(0.0, 1.0)
+
+    var behind = fraction * segmentLength
+    var first = index
+    while (behind < halfWindowMeters && first > 0) {
+        first--
+        behind += length(first)
+    }
+    var ahead = (1.0 - fraction) * segmentLength
+    var last = index
+    while (ahead < halfWindowMeters && last < points.size - 2) {
+        last++
+        ahead += length(last)
+    }
+    val span = minOf(behind, halfWindowMeters) + minOf(ahead, halfWindowMeters)
+    if (first == last || span < MIN_CURVATURE_SPAN_M) return if (span < MIN_CURVATURE_SPAN_M) null else 0f
+    var turnDegrees = 0.0
+    for (i in first until last) turnDegrees += ((bearing(i + 1) - bearing(i) + 540.0) % 360.0) - 180.0
+    // El rumbo de brújula crece hacia la derecha; la curvatura del volante es positiva a la izquierda.
+    return (-Math.toRadians(turnDegrees) / span).toFloat()
+}
+
+private const val CURVATURE_HALF_WINDOW_M = 25.0
+private const val MIN_CURVATURE_SPAN_M = 20.0
 
 /** Signed bend of the OSM geometry ahead: negative left, positive right. */
 internal fun roadCurvatureAhead(

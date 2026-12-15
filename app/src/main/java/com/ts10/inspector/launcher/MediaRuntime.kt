@@ -9,6 +9,7 @@ import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.view.KeyEvent
+import com.ts10.inspector.diagnostics.TelemetryLog
 import com.ts10.inspector.media.QfRadioStationNameFilter
 import com.ts10.inspector.media.mediaControllerIndexForPackage
 import com.ts10.inspector.media.normalizeQfMetadata
@@ -44,6 +45,8 @@ internal object MediaRuntime {
     private var bluetoothRelayMetadata: MediaNotificationSnapshot? = null
     private var heldMediaFocusRequest: AudioFocusRequest? = null
     private var mediaPlaybackResumeJob: Job? = null
+    private var startupAutoPlayJob: Job? = null
+    private var lastStartupAutoPlayElapsedMs = 0L
 
     fun setMediaController(controller: MediaController?) {
         mediaController = controller
@@ -432,6 +435,84 @@ internal object MediaRuntime {
         }
     }
 
+    /**
+     * Con el ajuste activo, da al play a la fuente activa (o la predeterminada) tras arrancar el
+     * coche. Espera a que la ROM restaure su audio y a que las apps publiquen su MediaSession; si
+     * algo ya suena no toca nada. La radio de fábrica se excluye: la ROM la reanuda sola y abrirla
+     * quitaría el panel derecho.
+     */
+    fun autoPlayOnCarStart(context: Context, trigger: String) {
+        val appContext = context.applicationContext
+        if (!DashboardPreferences.current(appContext).autoPlayMediaOnStart) return
+        val now = SystemClock.elapsedRealtime()
+        // ACC_ON llega a la vez por el receptor del manifiesto y por el del runtime.
+        if (startupAutoPlayJob?.isActive == true ||
+            (lastStartupAutoPlayElapsedMs != 0L && now - lastStartupAutoPlayElapsedMs < AUTO_PLAY_DEBOUNCE_MS)
+        ) {
+            return
+        }
+        lastStartupAutoPlayElapsedMs = now
+        startupAutoPlayJob = LauncherStore.scope.launch {
+            delay(AUTO_PLAY_START_DELAY_MS)
+            val packageName = activeMediaPackage(appContext)
+            if (packageName == null || packageName in QF_RADIO_PACKAGES) {
+                TelemetryLog.event("MEDIA_AUTOPLAY", "skipped trigger=$trigger source=${packageName ?: "none"}")
+                return@launch
+            }
+            var attempt = 0
+            var mediaButtonSent = false
+            while (attempt < AUTO_PLAY_ATTEMPTS) {
+                attempt++
+                if (isAnyMediaPlaying()) {
+                    TelemetryLog.event("MEDIA_AUTOPLAY", "playing trigger=$trigger source=$packageName attempt=$attempt")
+                    return@launch
+                }
+                val controller = mediaControllers.firstOrNull { it.packageName == packageName }
+                when {
+                    packageName == QF_BLUETOOTH_PACKAGE -> {
+                        sendQfBluetoothMusicCommand(appContext, QF_BT_MUSIC_PLAY)
+                        LauncherStore.state.update { it.copy(mediaPlaying = true) }
+                        TelemetryLog.event("MEDIA_AUTOPLAY", "bluetooth play trigger=$trigger")
+                        return@launch
+                    }
+                    packageName == QF_MUSIC_PACKAGE -> {
+                        sendQfMusicCommand(appContext, switch = 0, play = true)
+                        TelemetryLog.event("MEDIA_AUTOPLAY", "usb music play trigger=$trigger")
+                        return@launch
+                    }
+                    controller != null -> runCatching { controller.transportControls.play() }
+                    // Sin MediaSession la app aún no está en marcha: su receptor de botones
+                    // multimedia la arranca y reanuda la última cola sin abrirla en el panel.
+                    !mediaButtonSent -> {
+                        mediaButtonSent = true
+                        sendMediaButtonToPackage(appContext, packageName, KeyEvent.KEYCODE_MEDIA_PLAY)
+                    }
+                }
+                delay(AUTO_PLAY_RETRY_MS)
+            }
+            TelemetryLog.event(
+                "MEDIA_AUTOPLAY",
+                "gave up trigger=$trigger source=$packageName mediaButton=$mediaButtonSent playing=${isAnyMediaPlaying()}",
+            )
+        }
+    }
+
+    private fun isAnyMediaPlaying(): Boolean = mediaControllers.any {
+        it.playbackState?.state == PlaybackState.STATE_PLAYING
+    }
+
+    private fun sendMediaButtonToPackage(context: Context, packageName: String, keyCode: Int) {
+        val eventTime = SystemClock.uptimeMillis()
+        listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { action ->
+            context.sendBroadcast(
+                Intent(Intent.ACTION_MEDIA_BUTTON)
+                    .setPackage(packageName)
+                    .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(eventTime, eventTime, action, keyCode, 0)),
+            )
+        }
+        TelemetryLog.event("MEDIA_AUTOPLAY", "media button sent source=$packageName")
+    }
+
     private fun pauseCurrentMedia(context: Context, packageName: String) {
         when {
             packageName == QF_BLUETOOTH_PACKAGE -> {
@@ -580,4 +661,9 @@ internal object MediaRuntime {
         QF_ORIGINAL_TUNER_PACKAGE,
     )
     private const val MEDIA_RESUME_AFTER_APP_LAUNCH_MS = 1_000L
+    /** Tras ACC_ON la ROM restaura su tarea y su audio en unos segundos; no pisarla. */
+    private const val AUTO_PLAY_START_DELAY_MS = 8_000L
+    private const val AUTO_PLAY_RETRY_MS = 2_000L
+    private const val AUTO_PLAY_ATTEMPTS = 10
+    private const val AUTO_PLAY_DEBOUNCE_MS = 60_000L
 }

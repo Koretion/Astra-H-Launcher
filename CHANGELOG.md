@@ -5,6 +5,22 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.16 — 2026-12-15
+
+Versión Android: `versionCode 77`, `versionName 0.5.16`.
+
+- Cambio de carril: un cambio hecho justo al salir de una rotonda ya se cuenta. Antes se
+  descartaba como giro porque el volante aún se estaba enderezando; ahora la referencia de
+  línea recta se toma cuando el volante vuelve al centro.
+- Cambio de carril en curva: se descuenta el giro de volante que pide la curva según
+  OpenStreetMap. Así, un cambio hacia el exterior de la curva ya no se confunde con un giro.
+  No se aplica en rotondas ni en curvas de menos de 120 m de radio.
+- Música al arrancar: nuevo interruptor en Ajustes › Aplicaciones que da al play a la app de
+  música activa, o a la predeterminada, al arrancar el coche. Si ya suena algo, no hace nada; la
+  radio de fábrica queda fuera porque la ROM ya la reanuda sola.
+- Arranque más rápido: la APK incluye un Baseline Profile del launcher. Android compila por
+  adelantado el código del arranque y del panel en lugar de interpretarlo las primeras veces.
+
 ## 0.5.15 — 2026-12-08
 
 Versión Android: `versionCode 76`, `versionName 0.5.15`.

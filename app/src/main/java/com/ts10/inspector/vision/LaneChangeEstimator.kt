@@ -40,7 +40,13 @@ internal object LaneChangeEstimator {
     private fun sample() {
         val launcher = LauncherRuntime.state.value
         val forwardCamera = GrabadoraHdCameraClient.state.value.selectedPosition != REAR_CAMERA_POSITION
-        val lanes = OsmRoadContextProvider.state.value.road?.lanesInTravelDirection
+        val road = OsmRoadContextProvider.state.value.road
+        val lanes = road?.lanesInTravelDirection
+        // Solo con la vía bien casada; en rotondas el giro es del propio coche, no de la vía.
+        val curvature = road?.takeIf {
+            !it.isRoundabout && it.distanceMeters <= MAX_CURVE_MATCH_DISTANCE_M &&
+                (it.headingDifferenceDegrees ?: Double.MAX_VALUE) <= MAX_CURVE_MATCH_HEADING_DEG
+        }?.curvatureAtCarPerMeter
         val next = detector.update(
             LaneChangeSample(
                 nowMs = SystemClock.elapsedRealtime(),
@@ -50,6 +56,7 @@ internal object LaneChangeEstimator {
                 rightIndicator = launcher.rightBlinker || launcher.hazard,
                 lane = if (forwardCamera) LocalVisionLaneDetector.state.value.stableLane else null,
                 lanesInTravelDirection = lanes,
+                roadCurvaturePerM = curvature,
             ),
         )
         if (next != mutableLane.value) {
@@ -60,4 +67,6 @@ internal object LaneChangeEstimator {
 
     /** Same convention as the dashboard: position 1 is the rear camera. */
     private const val REAR_CAMERA_POSITION = 1
+    private const val MAX_CURVE_MATCH_DISTANCE_M = 12.0
+    private const val MAX_CURVE_MATCH_HEADING_DEG = 30.0
 }

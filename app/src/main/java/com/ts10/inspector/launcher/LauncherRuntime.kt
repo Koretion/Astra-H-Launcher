@@ -92,6 +92,7 @@ object LauncherRuntime {
                     QfPopupPreferences.reapplyQfPopupPreferences(context.applicationContext)
                     LocationRuntime.startLocationUpdates()
                     DriverProfilePreferences.get(context.applicationContext).requestAccSelector()
+                    MediaRuntime.autoPlayOnCarStart(context, "acc_on")
                 }
 
                 ACTION_ACC_OFF -> {
