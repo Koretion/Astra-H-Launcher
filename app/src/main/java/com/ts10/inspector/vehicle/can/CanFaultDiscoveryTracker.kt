@@ -120,8 +120,7 @@ internal class CanFaultDiscoveryTracker(
         }
     }
 
-    private fun ByteArray.toHex(): String =
-        joinToString("") { "%02X".format(Locale.US, it.toInt() and 0xff) }
+    private fun ByteArray.toHex(): String = toUpperHex()
 
     private companion object {
         const val TURN_FRAME_ID = 0x260L

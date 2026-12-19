@@ -82,11 +82,11 @@ internal class Esp32CanCaptureLog {
         if (!active) return true
         return submit {
             val out = writer ?: return@submit
-            val payload = frame.data.joinToString("") { "%02X".format(Locale.US, it.toInt() and 0xff) }
+            val payload = frame.data.toUpperHex()
             out.append("esp_us=${frame.timestampUs}")
             out.append(" android_ns=${SystemClock.elapsedRealtimeNanos()}")
             out.append(" bus=${frame.bus.label} seq=${frame.sequence}")
-            out.append(" id=%X".format(Locale.US, frame.identifier))
+            out.append(" id=").append(java.lang.Long.toHexString(frame.identifier).uppercase(Locale.US))
             out.append(" ext=${if (frame.extended) 1 else 0}")
             out.append(" rtr=${if (frame.rtr) 1 else 0}")
             out.append(" dlc=${frame.dlc}")

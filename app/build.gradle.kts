@@ -5,8 +5,8 @@ plugins {
 }
 
 // Unico punto que se modifica al preparar una nueva entrega.
-val astraVersionCode = 77
-val astraVersionName = "0.5.16"
+val astraVersionCode = 78
+val astraVersionName = "0.5.17"
 
 // Repositorio de GitHub del que se descargan las actualizaciones del launcher.
 val updateRepository = providers.gradleProperty("updateRepository").orNull ?: "Koretion/Astra-H-Launcher"

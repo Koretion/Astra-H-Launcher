@@ -5,6 +5,26 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.17 — 2026-12-19
+
+Versión Android: `versionCode 78`, `versionName 0.5.17`.
+
+- Indicador de marcha: el redondel de la escena muestra la marcha en grande (1-5, R o N) en
+  lugar del esquema en H, que apenas se distinguía. N solo aparece con el motor en marcha, el
+  coche parado y el embrague suelto; si no se puede saber la marcha, muestra «-».
+- Coche 3D en marcha: con la detección de coches desactivada, la cámara mira menos por delante
+  y el coche sube en la imagen hasta verse entero sobre los puntos del carrusel. Con la detección
+  activa se mantiene el encuadre que deja carretera libre para el tráfico. Depende del ajuste,
+  no de la velocidad, para que el encuadre no salte a 10 km/h.
+- Combustible: el aforador ya no se da por averiado cuando se separa poco a poco de la estimación
+  por kilómetros. Una foto del cuadro confirmó la lectura del aforador (`0x9E` con la aguja en 1/2
+  a 171 580 km), mientras la estimación por distancia sumaba 4,9 L de más porque la media
+  aprendida no incluye el ralentí. Ahora solo se descarta el aforador si cae más de 3 L o del 40 %
+  de lo consumido desde el último ancla, lo que sea mayor.
+- Menos CPU con el GMLAN-USB: la definición de cada trama CAN (unas 700 por segundo) se busca en
+  una tabla por bus sin crear objetos, y el paso a hexadecimal del detector de averías y de la
+  captura CAN ya no usa `String.format` byte a byte.
+
 ## 0.5.16 — 2026-12-15
 
 Versión Android: `versionCode 77`, `versionName 0.5.16`.

@@ -47,4 +47,14 @@ class ManualGearEstimatorTest {
         assertEquals(F1RpmBand.AMBER, f1RpmBand(6_499f))
         assertEquals(F1RpmBand.RED, f1RpmBand(6_500f))
     }
+
+    @Test fun `gear label shows neutral only when stopped with the clutch released`() {
+        assertEquals("N", manualGearLabel(784, 0f, false, false))
+        assertEquals("-", manualGearLabel(784, 0f, true, false))
+        assertEquals("-", manualGearLabel(784, 0f, null, false))
+        assertEquals("-", manualGearLabel(null, null, null, null))
+        assertEquals("R", manualGearLabel(800, 3f, true, true))
+        assertEquals("3", manualGearLabel(1_920, 40f, false, false))
+        assertEquals("-", manualGearLabel(1_900, 40f, true, false))
+    }
 }

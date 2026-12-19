@@ -53,6 +53,8 @@ internal data class Vehicle3dSceneInput(
     val roadLaneLines: List<RoadLineStyle> = emptyList(),
     /** Confirmed camera detections placed on the road, nearest first. */
     val roadObjects: List<Vehicle3dRoadObject> = emptyList(),
+    /** Detección de tráfico configurada: la cámara deja carretera libre por delante del coche. */
+    val trafficDetection: Boolean = false,
 )
 
 internal enum class Vehicle3dRoadObjectKind { CAR, LARGE_VEHICLE, TWO_WHEELER, PERSON }
@@ -169,8 +171,10 @@ internal fun vehicle3dCameraTarget(input: Vehicle3dSceneInput): Vehicle3dOrbit =
         lateralMeters = input.roadCurve * DRIVING_CURVE_SHIFT_METERS,
         // Mirar por delante del coche lo baja en la imagen y deja más carretera para el tráfico.
         // Dividido por el zoom el desplazamiento en pantalla es constante; con el coche ampliado se
-        // reduce más para que no se salga por abajo.
-        targetZ = -DRIVING_LOOK_AHEAD / input.drivingZoom / max(1f, input.drivingZoom),
+        // reduce más para que no se salga por abajo. Sin detección de tráfico se mira menos lejos
+        // y el coche sube hasta verse entero sobre los puntos del carrusel.
+        targetZ = -(if (input.trafficDetection) DRIVING_LOOK_AHEAD else DRIVING_LOOK_AHEAD_NO_TRAFFIC) /
+            input.drivingZoom / max(1f, input.drivingZoom),
     )
     input.drivingView -> Vehicle3dOrbit(0f, 20f, DRIVING_DISTANCE / input.drivingZoom)
     input.reverse -> Vehicle3dOrbit(0f, 20f, DRIVING_DISTANCE)
@@ -206,6 +210,7 @@ private const val DRIVING_CURVE_YAW_DEGREES = 28f
 private const val DRIVING_DISTANCE = 0.95f
 /** Punto de mira en semilongitudes del coche por delante de su centro, con zoom 1. */
 private const val DRIVING_LOOK_AHEAD = 1.1f
+private const val DRIVING_LOOK_AHEAD_NO_TRAFFIC = 0.55f
 /** Más rasante que las otras vistas traseras: se ve más carretera por delante del coche. */
 private const val DRIVING_ROAD_PITCH_DEGREES = 17f
 private const val DRIVING_CURVE_SHIFT_METERS = 2.2f

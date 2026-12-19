@@ -77,6 +77,8 @@ internal class CanDecodedSignals(private val values: Map<String, Any?>) {
     }
 }
 
+private const val STANDARD_ID_COUNT = 0x800
+
 internal class VehicleCanProfile(
     val id: String,
     val name: String,
@@ -85,14 +87,33 @@ internal class VehicleCanProfile(
 ) {
     private val framesByKey = frames.associateBy { it.bus to it.id }
     private val decodersByName = codeDecoders.associateBy { it.name }
+    // Se consulta varias veces por trama (~700 tramas/s): una tabla por bus indexada por ID
+    // estándar evita crear un Pair y un Long en cada búsqueda.
+    private val standardFrames: Array<Array<CanFrameSpec?>> =
+        Array(Esp32CanBus.entries.size) { arrayOfNulls<CanFrameSpec>(STANDARD_ID_COUNT) }.also { table ->
+            frames.forEach { spec ->
+                if (spec.id >= 0 && spec.id < STANDARD_ID_COUNT) table[spec.bus.ordinal][spec.id.toInt()] = spec
+            }
+        }
+    private val signalNamesByFrame: Map<CanFrameSpec, Set<String>> =
+        frames.associateWith { spec -> spec.signals.mapTo(HashSet()) { it.name } }
 
     init {
         require(framesByKey.size == frames.size) { "Profile $id defines the same bus/ID twice" }
     }
 
+    private fun specFor(frame: Esp32CanFrame): CanFrameSpec? {
+        val identifier = frame.identifier
+        return if (identifier >= 0 && identifier < STANDARD_ID_COUNT) {
+            standardFrames[frame.bus.ordinal][identifier.toInt()]
+        } else {
+            framesByKey[frame.bus to identifier]
+        }
+    }
+
     fun decode(frame: Esp32CanFrame): CanDecodedSignals {
         if (frame.extended || frame.rtr) return CanDecodedSignals.EMPTY
-        val spec = framesByKey[frame.bus to frame.identifier] ?: return CanDecodedSignals.EMPTY
+        val spec = specFor(frame) ?: return CanDecodedSignals.EMPTY
         val data = frame.data
         if (data.size < spec.minLength || spec.exactLength != null && data.size != spec.exactLength) {
             return CanDecodedSignals.EMPTY
@@ -107,13 +128,13 @@ internal class VehicleCanProfile(
 
     /** Si esta trama es la fuente de `signal` en el perfil (sea cual sea su contenido). */
     fun carries(frame: Esp32CanFrame, signal: String): Boolean =
-        framesByKey[frame.bus to frame.identifier]?.signals?.any { it.name == signal } == true
+        specFor(frame)?.let { signalNamesByFrame[it]?.contains(signal) } == true
 
     fun isCodeDecoderFrame(frame: Esp32CanFrame, decoder: String): Boolean =
         decodersByName[decoder]?.let { it.bus == frame.bus && it.id == frame.identifier } == true
 
     fun restorePolicy(frame: Esp32CanFrame): CanRestorePolicy {
-        framesByKey[frame.bus to frame.identifier]?.let { return it.restore }
+        specFor(frame)?.let { return it.restore }
         return codeDecoders.firstOrNull { it.bus == frame.bus && it.id == frame.identifier }?.restore
             ?: CanRestorePolicy.NONE
     }

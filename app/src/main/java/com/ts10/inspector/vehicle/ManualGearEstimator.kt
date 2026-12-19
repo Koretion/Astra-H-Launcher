@@ -25,6 +25,28 @@ internal fun estimateManualGear(
     return closest.gear.takeIf { relativeError <= MAX_RATIO_ERROR }
 }
 
+/**
+ * Text shown inside the gear badge: R, 1-5, N or "-" when the gear cannot be known.
+ *
+ * Neutral needs the engine running, the car stopped and the clutch reported as released: with the
+ * clutch up and the wheels still, any engaged gear would stall the engine.
+ */
+internal fun manualGearLabel(
+    engineRpm: Int?,
+    speedKmh: Float?,
+    clutchPressed: Boolean?,
+    reverse: Boolean?,
+): String {
+    val gear = estimateManualGear(engineRpm, speedKmh, clutchPressed, reverse)
+    return when {
+        gear == -1 -> "R"
+        gear != null -> gear.toString()
+        clutchPressed == false && engineRpm != null && engineRpm >= MIN_COUPLED_RPM - IDLE_RPM_TOLERANCE &&
+            speedKmh != null && speedKmh < NEUTRAL_MAX_SPEED_KMH -> "N"
+        else -> "-"
+    }
+}
+
 /** Fill for the F1-style rev lights, calibrated for the petrol engine's usable range. */
 internal fun f1RpmFill(engineRpm: Int?): Float = when (engineRpm) {
     null -> 0f
@@ -58,6 +80,8 @@ internal const val IDLE_RPM = 700f
 internal const val REDLINE_RPM = 6_500f
 internal const val TACHOMETER_MAX_RPM = 7_000f
 private const val MIN_COUPLED_SPEED_KMH = 7f
+private const val IDLE_RPM_TOLERANCE = 150
+private const val NEUTRAL_MAX_SPEED_KMH = 1f
 private const val MAX_RATIO_ERROR = 0.115f
 private const val ECONOMIC_UPSHIFT_RPM = 2_100
 // Caja manual de 5 marchas más marcha atrás.

@@ -187,7 +187,7 @@ internal object FuelRangeEstimator {
         }
         if (!trustedFuelIsFresh && estimatedLiters != null) {
             val implausibleDrop = distanceEstimate != null &&
-                estimatedLiters < distanceEstimate - MAX_SENDER_DROP_BELOW_DISTANCE_ESTIMATE_LITERS
+                isSenderImplausiblyBelowDistance(estimatedLiters, distanceEstimate, fuelAnchorLiters)
             senderFaultSuspected = implausibleDrop
             if (implausibleDrop) {
                 updateFuelLiters(requireNotNull(distanceEstimate), DISTANCE_FUEL_SOURCE, refreshAnchor = false)
@@ -446,7 +446,6 @@ internal object FuelRangeEstimator {
     private const val REFUEL_SENDER_JUMP = 5
     private const val REFUEL_MAX_STATIONARY_SPEED_KMH = 3
     private const val SENDER_SAVE_INTERVAL_MS = 60_000L
-    private const val MAX_SENDER_DROP_BELOW_DISTANCE_ESTIMATE_LITERS = 3f
     private val DISTANCE_FUEL_SOURCE = UiText.of(R.string.fuelsrc_distance)
     private val USER_REFUEL_SOURCE = UiText.of(R.string.fuelsrc_refuel)
 
@@ -470,4 +469,25 @@ internal fun estimateFuelFromDistance(
     ) return null
     val consumed = ((currentOdometerKm - anchorOdometerKm) * averageLitersPer100Km / 100.0).toFloat()
     return (anchorLiters - consumed).coerceIn(0f, FUEL_TANK_CAPACITY_LITERS)
+}
+
+private const val MAX_SENDER_DROP_BELOW_DISTANCE_ESTIMATE_LITERS = 3f
+private const val MAX_SENDER_DROP_FRACTION_OF_CONSUMED = 0.4f
+
+/**
+ * La media aprendida solo cuenta tramos en marcha, así que el ralentí en ciudad hace que la
+ * estimación por distancia se quede corta. El 15/12 el aforador (0x9E) coincidía con la aguja en
+ * 1/2 mientras la distancia sumaba 4,9 L más; la tolerancia crece con lo consumido desde el ancla.
+ */
+internal fun isSenderImplausiblyBelowDistance(
+    senderLiters: Float,
+    distanceLiters: Float,
+    anchorLiters: Float?,
+): Boolean {
+    val consumed = ((anchorLiters ?: distanceLiters) - distanceLiters).coerceAtLeast(0f)
+    val tolerance = maxOf(
+        MAX_SENDER_DROP_BELOW_DISTANCE_ESTIMATE_LITERS,
+        consumed * MAX_SENDER_DROP_FRACTION_OF_CONSUMED,
+    )
+    return senderLiters < distanceLiters - tolerance
 }

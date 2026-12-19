@@ -67,7 +67,7 @@ import com.ts10.inspector.settings.sceneScaleForMotion
 import com.ts10.inspector.ui.DashboardColors
 import com.ts10.inspector.ui.LauncherLayout
 import com.ts10.inspector.vehicle.VehicleSignalHub
-import com.ts10.inspector.vehicle.estimateManualGear
+import com.ts10.inspector.vehicle.manualGearLabel
 import com.ts10.inspector.vehicle.fuel.distanceMeters
 import com.ts10.inspector.vehicle3d.Vehicle3dOffscreenEngine
 import com.ts10.inspector.vision.LocalVisionLaneDetector
@@ -150,7 +150,7 @@ internal fun RuntimeVehicleView(
         foreground = colors.primary,
     )
     GearPatternIndicator(
-        gear = estimateManualGear(
+        label = manualGearLabel(
             engineRpm = signals.engineRpm?.value,
             speedKmh = signals.busSpeedKmh?.value,
             clutchPressed = signals.clutchPressed,
@@ -673,22 +673,18 @@ private fun DrawScope.drawVehicleShadow(
 
 private const val LaneChangeAnimationMs = 1_800
 
-/**
- * Símbolo de palanca en H de la caja de 5 marchas (1 3 5 arriba, 2 4 R abajo) con la marcha estimada
- * resaltada. Sin marcha (punto muerto, embrague, parado o relación dudosa) no se resalta nada.
- */
+/** Marcha estimada (N, 1-5, R) dentro de un redondel; "-" cuando no se puede saber. */
 @Composable
 private fun GearPatternIndicator(
-    gear: Int?,
+    label: String,
     hasData: Boolean,
     layout: LauncherLayout,
     foreground: Color,
 ) {
     val description = stringResource(R.string.road_gear_indicator)
     val ink = if (hasData) foreground else foreground.copy(alpha = 0.28f)
-    val dim = ink.copy(alpha = ink.alpha * 0.4f)
     val measurer = rememberTextMeasurer()
-    val labelSize = layout.sp(6.5f)
+    val labelSize = layout.sp(17f)
     Canvas(
         Modifier
             // Simétrico al volante (29 de alto en y = 300): abajo a la derecha de la escena.
@@ -697,41 +693,16 @@ private fun GearPatternIndicator(
                 y = layout.dp(300f + (29f - GEAR_ICON_SIZE) / 2f),
             )
             .size(layout.dp(GEAR_ICON_SIZE))
-            .semantics { contentDescription = description },
+            .semantics { contentDescription = "$description: $label" },
     ) {
         val w = size.width
-        val ring = w * 0.06f
+        val ring = w * 0.07f
         drawCircle(ink, radius = w / 2f - ring / 2f, style = Stroke(ring))
-        val columns = listOf(w * 0.33f, w * 0.5f, w * 0.67f)
-        val barTop = w * 0.39f
-        val barBottom = w * 0.61f
-        val bar = w * 0.085f
-        drawLine(ink, Offset(columns.first(), w / 2f), Offset(columns.last(), w / 2f), bar)
-        columns.forEach { x -> drawLine(ink, Offset(x, barTop), Offset(x, barBottom), bar, StrokeCap.Round) }
-        // Columna y fila (0 arriba, 1 abajo) de cada marcha; la R va abajo a la derecha.
-        val slots = mapOf(1 to (0 to 0), 2 to (0 to 1), 3 to (1 to 0), 4 to (1 to 1), 5 to (2 to 0), -1 to (2 to 1))
-        slots.forEach { (slotGear, slot) ->
-            val active = slotGear == gear
-            val label = measurer.measure(
-                text = if (slotGear == -1) "R" else slotGear.toString(),
-                style = TextStyle(
-                    fontSize = labelSize,
-                    fontWeight = if (active) FontWeight.Black else FontWeight.Bold,
-                    color = if (active) ink else dim,
-                ),
-            )
-            val centerY = if (slot.second == 0) w * 0.23f else w * 0.77f
-            drawText(
-                label,
-                topLeft = Offset(
-                    columns[slot.first] - label.size.width / 2f,
-                    centerY - label.size.height / 2f,
-                ),
-            )
-        }
-        slots[gear]?.let { (column, row) ->
-            drawCircle(ink, radius = w * 0.06f, center = Offset(columns[column], if (row == 0) barTop else barBottom))
-        }
+        val text = measurer.measure(
+            text = label,
+            style = TextStyle(fontSize = labelSize, fontWeight = FontWeight.Black, color = ink),
+        )
+        drawText(text, topLeft = Offset((w - text.size.width) / 2f, (w - text.size.height) / 2f))
     }
 }
 

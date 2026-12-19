@@ -95,4 +95,16 @@ class HsFuelGaugeTest {
         assertNull(estimateFuelFromDistance(21f, 100_300.0, 100_299.0, 7f))
         assertNull(estimateFuelFromDistance(21f, null, 100_363.0, 7f))
     }
+
+    @Test
+    fun `sender matching the half gauge is not a fault after city driving`() {
+        val sender = FuelCalibrationCurve.initial(42f).estimate(0x9E)!!
+        assertFalse(isSenderImplausiblyBelowDistance(sender, 26.8f, 42f))
+    }
+
+    @Test
+    fun `sender collapse far below distance estimate is still a fault`() {
+        assertTrue(isSenderImplausiblyBelowDistance(8f, 26.8f, 42f))
+        assertTrue(isSenderImplausiblyBelowDistance(36f, 40f, 42f))
+    }
 }
