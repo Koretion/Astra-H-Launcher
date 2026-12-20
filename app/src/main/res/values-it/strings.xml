@@ -453,6 +453,7 @@
     <string name="body_handbrake">Freno a mano</string>
     <string name="body_engaged">Inserito</string>
     <string name="body_service_brake">Pedale del freno</string>
+    <string name="body_cruise">Cruise control</string>
     <string name="body_clutch">Frizione</string>
     <string name="body_high_beam_request">Richiesta abbaglianti</string>
     <string name="body_high_beam">Abbaglianti</string>

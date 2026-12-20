@@ -103,6 +103,9 @@ internal object PanelApplicationSession {
             .apply()
     }
 
+    fun rememberedPackage(context: Context): String? =
+        preferences(context).getString(KEY_LAST_PACKAGE, null)
+
     fun hasLaunchMigration(context: Context, migration: String): Boolean =
         migration in preferences(context).getStringSet(KEY_LAUNCH_MIGRATIONS, emptySet()).orEmpty()
 

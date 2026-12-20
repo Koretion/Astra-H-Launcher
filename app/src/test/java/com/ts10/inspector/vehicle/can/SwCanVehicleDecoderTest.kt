@@ -139,6 +139,14 @@ class SwCanVehicleDecoderTest {
     }
 
     @Test
+    fun `decodes cruise control from the 2026-12-19 capture`() {
+        accept(0x145, 0x20, 0x01, 0x18, 0x79, 0xC0, 0x04, 0x00, 0x00)
+        assertEquals(false, decoder.signals.cruiseActive)
+        accept(0x145, 0x20, 0x01, 0x18, 0x79, 0xC0, 0x06, 0x00, 0x00)
+        assertEquals(true, decoder.signals.cruiseActive)
+    }
+
+    @Test
     fun `decodes front and rear fog lamps from the 2026-11-15 capture`() {
         accept(0x350, 0x06, 0x01, 0xDC, 0x01)
         assertEquals(false, decoder.signals.frontFogOn)

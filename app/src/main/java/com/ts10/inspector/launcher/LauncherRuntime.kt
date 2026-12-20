@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import com.ts10.inspector.camera.GrabadoraHdAdasClient
 import com.ts10.inspector.camera.GrabadoraHdCameraClient
 import com.ts10.inspector.diagnostics.AndroidRootChecker
+import com.ts10.inspector.diagnostics.TelemetryLog
 import com.ts10.inspector.environment.OsmRoadContextProvider
 import com.ts10.inspector.environment.WeatherProvider
 import com.ts10.inspector.media.MediaListenerAccess
@@ -83,6 +84,7 @@ object LauncherRuntime {
             QfDiagnosticsRecorder.logObservedBroadcast(intent)
             when (intent.action) {
                 ACTION_ACC_ON -> {
+                    TelemetryLog.event("ACC", "on")
                     LauncherStore.accessoryOn = true
                     DriverProfilePreferences.get(context.applicationContext).clearRecognizedIgnitionKey()
                     recoverLauncherAfterCarStartup(context.applicationContext)
@@ -96,6 +98,7 @@ object LauncherRuntime {
                 }
 
                 ACTION_ACC_OFF -> {
+                    TelemetryLog.event("ACC", "off")
                     LauncherStore.accessoryOn = false
                     DriverProfilePreferences.get(context.applicationContext).clearRecognizedIgnitionKey()
                     QfDiagnosticsRecorder.updateAccStatus("ACC_OFF")
@@ -138,7 +141,7 @@ object LauncherRuntime {
 
                 ACTION_QF_RADIO_UPDATE -> MediaRuntime.updateQfRadio(intent)
 
-                ACTION_QF_BLUETOOTH_MUSIC_INFO -> MediaRuntime.updateQfBluetoothMusic(intent)
+                ACTION_QF_BLUETOOTH_MUSIC_INFO -> MediaRuntime.updateQfBluetoothMusic(context, intent)
 
                 ACTION_QF_CAR_BACKLIGHT_CONTROL -> {
                     val level = intent.getIntExtra(EXTRA_QF_CAR_BACKLIGHT, CAR_BACKLIGHT_UNKNOWN)

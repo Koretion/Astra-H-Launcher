@@ -169,6 +169,25 @@ class OsmRoadContextProviderTest {
     }
 
     @Test
+    fun `motorway does not jump to a nearby street it does not touch`() {
+        val motorway = OsmRoadWay(
+            id = 30,
+            tags = mapOf("highway" to "motorway", "ref" to "MA-20", "maxspeed" to "120", "oneway" to "yes"),
+            geometry = listOf(OsmCoordinate(40.0, -3.0), OsmCoordinate(40.01, -3.0)),
+        )
+        // Unos 25 m al este, pegada a la posición medida.
+        val street = OsmRoadWay(
+            id = 31,
+            tags = mapOf("highway" to "residential", "name" to "Calle paralela", "maxspeed" to "30"),
+            geometry = listOf(OsmCoordinate(40.002, -2.9997), OsmCoordinate(40.008, -2.9997)),
+        )
+        val ways = listOf(motorway, street)
+
+        assertEquals(30L, matchOsmRoad(ways, 40.005, -2.9997, 0f, 30L, 65.0)?.wayId)
+        assertEquals(31L, matchOsmRoad(ways, 40.005, -2.9997, 0f, null, 65.0)?.wayId)
+    }
+
+    @Test
     fun `inherits a unique speed from an adjacent segment of the same named road`() {
         val selected = OsmRoadWay(
             id = 20,

@@ -69,8 +69,9 @@ internal fun normalizeQfMetadata(value: String?): String? {
         ?.replace(Regex("\\s+"), " ")
         .orEmpty()
     return normalized.takeUnless {
-        it.isBlank() || it.equals(QF_METADATA_NOT_PROVIDED, ignoreCase = true)
+        it.isBlank() || QF_METADATA_PLACEHOLDERS.any { placeholder -> it.equals(placeholder, ignoreCase = true) }
     }
 }
 
-private const val QF_METADATA_NOT_PROVIDED = "Not Provided"
+// "unknow" (sin la n final) es lo que emite el Bluetooth de QF cuando no hay canción.
+private val QF_METADATA_PLACEHOLDERS = listOf("Not Provided", "unknow")

@@ -453,6 +453,7 @@
     <string name="body_handbrake">Travão de mão</string>
     <string name="body_engaged">Puxado</string>
     <string name="body_service_brake">Pedal do travão</string>
+    <string name="body_cruise">Controlo de velocidade</string>
     <string name="body_clutch">Embraiagem</string>
     <string name="body_high_beam_request">Pedido de máximos</string>
     <string name="body_high_beam">Máximos</string>

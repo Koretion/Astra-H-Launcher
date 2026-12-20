@@ -77,6 +77,7 @@ internal fun StringBuilder.appendEsp32CanRawUsbSection(context: Context) {
     field("SW handbrake 0x370", esp32Can.swHandbrake ?: "--")
     field("SW service brake 0x360", esp32Can.swServiceBrakePressed ?: "--")
     field("SW clutch 0x115", esp32Can.swClutchPressed ?: "--")
+    field("SW cruise control active 0x145", esp32Can.swCruiseActive ?: "--")
     field("SW pedal switches raw 0x115", esp32Can.swPedalSwitchRaw?.let { "0x%02X".format(it) } ?: "--")
     field("SW wipers 0x175", esp32Can.swWiperMode?.label ?: "--")
     field("SW last window action 0x160", esp32Can.swWindowAction?.label ?: "--")

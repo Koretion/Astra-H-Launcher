@@ -79,6 +79,7 @@ internal data class Esp32CanState(
     val swHandbrake: Boolean? = null,
     val swServiceBrakePressed: Boolean? = null,
     val swClutchPressed: Boolean? = null,
+    val swCruiseActive: Boolean? = null,
     val swPedalSwitchRaw: Int? = null,
     val swHighBeamRequest: Boolean = false,
     val swWiperMode: SwWiperMode? = null,

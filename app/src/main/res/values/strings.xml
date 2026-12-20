@@ -454,6 +454,7 @@
     <string name="body_handbrake">Handbrake</string>
     <string name="body_engaged">Engaged</string>
     <string name="body_service_brake">Brake pedal</string>
+    <string name="body_cruise">Cruise control</string>
     <string name="body_clutch">Clutch</string>
     <string name="body_high_beam_request">High beam request</string>
     <string name="body_high_beam">High beam</string>

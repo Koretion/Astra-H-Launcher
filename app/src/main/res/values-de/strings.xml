@@ -453,6 +453,7 @@
     <string name="body_handbrake">Handbremse</string>
     <string name="body_engaged">Angezogen</string>
     <string name="body_service_brake">Bremspedal</string>
+    <string name="body_cruise">Tempomat</string>
     <string name="body_clutch">Kupplung</string>
     <string name="body_high_beam_request">Fernlichtanforderung</string>
     <string name="body_high_beam">Fernlicht</string>

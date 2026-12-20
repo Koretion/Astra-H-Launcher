@@ -42,6 +42,7 @@ class QfMediaMetadataFilterTest {
     fun unavailableBluetoothMetadataIsTreatedAsEmpty() {
         assertNull(normalizeQfMetadata("Not Provided"))
         assertNull(normalizeQfMetadata("  not provided  "))
+        assertNull(normalizeQfMetadata("unknow"))
         assertNull(normalizeQfMetadata(" \u0000 "))
         assertEquals("Song title", normalizeQfMetadata("  Song   title  "))
     }

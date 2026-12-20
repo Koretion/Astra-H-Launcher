@@ -98,6 +98,12 @@
       ]
     },
     {
+      "bus": "SW", "id": "0x145", "exactLength": 8,
+      "signals": [
+        { "name": "cruise_active", "type": "flag", "byte": 5, "mask": "0x02" }
+      ]
+    },
+    {
       "bus": "SW", "id": "0x160",
       "signals": [
         { "name": "window_action", "type": "enum", "byte": 1,

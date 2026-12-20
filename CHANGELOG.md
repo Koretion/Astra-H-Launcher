@@ -5,6 +5,22 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.18 — 2026-12-20
+
+Versión Android: `versionCode 79`, `versionName 0.5.18`.
+
+- Control de crucero: cuando está regulando, aparece su testigo encima del redondel de la marcha.
+  También figura en Ajustes y en el informe. Señal confirmada con la captura del 19-12
+  (SW-CAN `0x145`, byte 5, bit `0x02`).
+- Música al arrancar: un aviso del Bluetooth de la radio sin canción («unknow») ya no cambia la
+  fuente elegida. La orden de reproducir llega también a una app que la ROM haya detenido y, si aun
+  así no arranca, se abre en el panel, empieza a sonar y vuelve la app que estaba.
+- Límite de velocidad: un ramal sin límite en OpenStreetMap ya no recupera el de la autovía, y desde
+  una autovía no se salta a una calle cercana con la que no conecta.
+- Combustible: el aforador ya no se descarta cuando baja el consumo medio reciente; solo si marca
+  menos de lo posible gastando 15 L/100 km desde el último ancla, con 3 L de margen.
+- Diagnóstico: el registro guarda cuándo se da y se quita el contacto.
+
 ## 0.5.17 — 2026-12-19
 
 Versión Android: `versionCode 78`, `versionName 0.5.17`.

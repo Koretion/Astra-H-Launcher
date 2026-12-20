@@ -453,6 +453,7 @@
     <string name="body_handbrake">Handrem</string>
     <string name="body_engaged">Aangetrokken</string>
     <string name="body_service_brake">Rempedaal</string>
+    <string name="body_cruise">Cruisecontrol</string>
     <string name="body_clutch">Koppeling</string>
     <string name="body_high_beam_request">Grootlichtverzoek</string>
     <string name="body_high_beam">Grootlicht</string>

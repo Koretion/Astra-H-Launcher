@@ -239,6 +239,7 @@ internal fun BodySection(layout: LauncherLayout, width: Float, height: Float) {
                     ?: canSource(CanSignals.CLUTCH),
                 layout,
             )
+            MetricRow(stringResource(R.string.body_cruise), esp32Can.swCruiseActive?.let { if (it) stringResource(R.string.common_active_m) else stringResource(R.string.common_inactive_m) } ?: stringResource(R.string.common_no_data), canSource(CanSignals.CRUISE_ACTIVE), layout)
             MetricRow(stringResource(R.string.body_high_beam_request), if (esp32Can.swHighBeamRequest) stringResource(R.string.common_active_f) else stringResource(R.string.common_inactive_f), canSource(CanSignals.HIGH_BEAM_REQUEST), layout)
             MetricRow(stringResource(R.string.body_high_beam), if (state.highBeam) stringResource(R.string.common_on_f) else stringResource(R.string.common_off_f), canSource(CanSignals.HIGH_BEAM), layout)
             MetricRow(stringResource(R.string.body_lights), if (state.headlights || state.dippedBeam || state.highBeam || state.positionLights) stringResource(R.string.common_on_m) else stringResource(R.string.common_off_m), "CAN Box", layout)

@@ -657,7 +657,8 @@ internal fun matchOsmRoad(
             return@mapNotNull null
         }
         val headingPenalty = travelDifference?.let { min(it, 90.0) * 0.22 } ?: 0.0
-        val classPenalty = highwayMatchPenalty(way.tags["highway"])
+        val classPenalty = highwayMatchPenalty(way.tags["highway"]) +
+            if (previousWay != null && isUnreachableFromMotorway(previousWay, way)) UNREACHABLE_STREET_PENALTY else 0.0
         Candidate(
             way,
             nearest.distanceMeters,
@@ -730,6 +731,20 @@ private const val SAME_ROAD_BONUS = 8.0
 private const val CONNECTED_BONUS = 5.0
 private const val TOUCH_METERS = 6.0
 
+/** De una autovía o su enlace no se pasa a una calle que no toca: es una calle paralela o un cruce a otro nivel. */
+private fun isUnreachableFromMotorway(previous: OsmRoadWay, next: OsmRoadWay): Boolean =
+    previous.tags["highway"] in MOTORWAY_CLASSES && next.tags["highway"] in STREET_CLASSES &&
+        !endTouchesWay(previous.geometry, next.geometry) && !endTouchesWay(next.geometry, previous.geometry)
+
+private fun endTouchesWay(ends: List<OsmCoordinate>, way: List<OsmCoordinate>): Boolean =
+    ends.isNotEmpty() && listOf(ends.first(), ends.last()).any { end ->
+        way.any { approximateMeters(end, it) <= TOUCH_METERS }
+    }
+
+private const val UNREACHABLE_STREET_PENALTY = 25.0
+private val MOTORWAY_CLASSES = setOf("motorway", "motorway_link")
+private val STREET_CLASSES = setOf("residential", "living_street", "unclassified", "service", "track")
+
 /** True si algún extremo de una vía está a menos de [TOUCH_METERS] de un extremo de la otra. */
 private fun waysTouch(first: List<OsmCoordinate>, second: List<OsmCoordinate>): Boolean {
     if (first.isEmpty() || second.isEmpty()) return false
@@ -783,7 +798,9 @@ internal class OsmRoadStabilizer {
                 speedAtMs = nowMs
             }
             previous != null && nowMs - speedAtMs <= SPEED_HOLD_MS && holdsSpeed(previous, raw) -> speedKmh
-            else -> null
+            // Se olvida del todo: si no, la segunda lectura del mismo ramal sin límite recuperaba
+            // el de la vía anterior (120 de la MA-20 en un enlace de salida, 19/12).
+            else -> null.also { speedKmh = null }
         }
         val result = raw.copy(
             maxSpeedKmh = speed,

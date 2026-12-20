@@ -42,6 +42,16 @@ class OsmRoadStabilizerTest {
     }
 
     @Test
+    fun slipRoadWithoutLimitNeverRecoversTheMotorwayLimit() {
+        val stabilizer = OsmRoadStabilizer()
+        stabilizer.stabilize(road(1, 120), 0L)
+        val slip = road(9, null, lanes = 1, highway = "motorway_link", ref = null)
+        stabilizer.stabilize(slip, 1_000L)
+        assertNull(stabilizer.stabilize(slip, 4_100L).maxSpeedKmh)
+        assertNull(stabilizer.stabilize(slip, 5_000L).maxSpeedKmh)
+    }
+
+    @Test
     fun keepsRealLanesWhenNextSegmentOnlyEstimatesThem() {
         val stabilizer = OsmRoadStabilizer()
         stabilizer.stabilize(road(1, 80, lanes = 3), 0L)

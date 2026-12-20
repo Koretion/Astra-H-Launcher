@@ -453,6 +453,7 @@
     <string name="body_handbrake">Frein à main</string>
     <string name="body_engaged">Serré</string>
     <string name="body_service_brake">Pédale de frein</string>
+    <string name="body_cruise">Régulateur de vitesse</string>
     <string name="body_clutch">Embrayage</string>
     <string name="body_high_beam_request">Demande de feux de route</string>
     <string name="body_high_beam">Feux de route</string>

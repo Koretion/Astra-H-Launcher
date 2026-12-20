@@ -453,6 +453,7 @@
     <string name="body_handbrake">Hamulec ręczny</string>
     <string name="body_engaged">Zaciągnięty</string>
     <string name="body_service_brake">Pedał hamulca</string>
+    <string name="body_cruise">Tempomat</string>
     <string name="body_clutch">Sprzęgło</string>
     <string name="body_high_beam_request">Żądanie świateł drogowych</string>
     <string name="body_high_beam">Światła drogowe</string>

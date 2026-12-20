@@ -453,6 +453,7 @@
     <string name="body_handbrake">Freno de mano</string>
     <string name="body_engaged">Conectado</string>
     <string name="body_service_brake">Freno de servicio</string>
+    <string name="body_cruise">Control de crucero</string>
     <string name="body_clutch">Embrague</string>
     <string name="body_high_beam_request">Petición de largas</string>
     <string name="body_high_beam">Luz larga</string>

@@ -1,5 +1,6 @@
 package com.ts10.inspector.launcher
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -13,13 +14,17 @@ import com.ts10.inspector.diagnostics.TelemetryLog
 import com.ts10.inspector.media.QfRadioStationNameFilter
 import com.ts10.inspector.media.mediaControllerIndexForPackage
 import com.ts10.inspector.media.normalizeQfMetadata
+import com.ts10.inspector.panel.PanelApplicationSession
 import com.ts10.inspector.panel.launchApplicationInContentArea
+import com.ts10.inspector.panel.panelAutomaticRestoreBlockReason
 import com.ts10.inspector.settings.DashboardPreferences
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private data class MediaNotificationSnapshot(
@@ -215,9 +220,16 @@ internal object MediaRuntime {
         QfDiagnosticsRecorder.addDiagnosticLog("QF radio: ${title.ifBlank { "no station" }}$discardedStation")
     }
 
-    fun updateQfBluetoothMusic(intent: Intent) {
+    fun updateQfBluetoothMusic(context: Context, intent: Intent) {
         val title = normalizeQfMetadata(intent.getStringExtra(EXTRA_QF_BLUETOOTH_TITLE)).orEmpty()
         val artist = normalizeQfMetadata(intent.getStringExtra(EXTRA_QF_BLUETOOTH_ARTIST)).orEmpty()
+        // Al conectar el teléfono, QF emite este aviso sin canción aunque no suene nada. No es una
+        // elección del usuario: sin título no puede quitar la fuente que dejó puesta.
+        if (title.isBlank() && artist.isBlank() && !qfBluetoothActive &&
+            DashboardPreferences.current(context).mediaPackage != QF_BLUETOOTH_PACKAGE
+        ) {
+            return
+        }
         bluetoothRelayMetadata = MediaNotificationSnapshot(
             packageName = QF_BLUETOOTH_PACKAGE,
             title = title.ifBlank { "Musica Bluetooth" },
@@ -454,17 +466,27 @@ internal object MediaRuntime {
         lastStartupAutoPlayElapsedMs = now
         startupAutoPlayJob = LauncherStore.scope.launch {
             delay(AUTO_PLAY_START_DELAY_MS)
-            val packageName = activeMediaPackage(appContext)
+            val packageName = if (qfRadioActive || qfBluetoothActive) {
+                activeMediaPackage(appContext)
+            } else {
+                DashboardPreferences.current(appContext).mediaPackage ?: activeMediaPackage(appContext)
+            }
             if (packageName == null || packageName in QF_RADIO_PACKAGES) {
                 TelemetryLog.event("MEDIA_AUTOPLAY", "skipped trigger=$trigger source=${packageName ?: "none"}")
                 return@launch
             }
             var attempt = 0
             var mediaButtonSent = false
+            var openedInPanel = false
+            var panelToRestore: String? = null
             while (attempt < AUTO_PLAY_ATTEMPTS) {
                 attempt++
                 if (isAnyMediaPlaying()) {
-                    TelemetryLog.event("MEDIA_AUTOPLAY", "playing trigger=$trigger source=$packageName attempt=$attempt")
+                    TelemetryLog.event(
+                        "MEDIA_AUTOPLAY",
+                        "playing trigger=$trigger source=$packageName attempt=$attempt openedInPanel=$openedInPanel",
+                    )
+                    restorePanelAfterAutoPlay(appContext, packageName, panelToRestore)
                     return@launch
                 }
                 val controller = mediaControllers.firstOrNull { it.packageName == packageName }
@@ -487,6 +509,25 @@ internal object MediaRuntime {
                         mediaButtonSent = true
                         sendMediaButtonToPackage(appContext, packageName, KeyEvent.KEYCODE_MEDIA_PLAY)
                     }
+                    // El botón no la despertó: se abre en el panel, se le da al play en cuanto
+                    // publique su MediaSession y después vuelve la app que estaba en el panel.
+                    !openedInPanel && attempt >= AUTO_PLAY_OPEN_ATTEMPT -> {
+                        val blockReason = panelAutomaticRestoreBlockReason(appContext)
+                        if (blockReason == null) {
+                            openedInPanel = true
+                            panelToRestore = PanelApplicationSession.rememberedPackage(appContext)
+                                ?: DashboardPreferences.current(appContext).navigationPackage
+                            TelemetryLog.event(
+                                "MEDIA_AUTOPLAY",
+                                "opening in panel source=$packageName restore=$panelToRestore",
+                            )
+                            withContext(Dispatchers.Main) {
+                                launchApplicationInContentArea(appContext, packageName)
+                            }
+                        } else {
+                            TelemetryLog.event("MEDIA_AUTOPLAY", "panel open blocked: $blockReason")
+                        }
+                    }
                 }
                 delay(AUTO_PLAY_RETRY_MS)
             }
@@ -494,7 +535,15 @@ internal object MediaRuntime {
                 "MEDIA_AUTOPLAY",
                 "gave up trigger=$trigger source=$packageName mediaButton=$mediaButtonSent playing=${isAnyMediaPlaying()}",
             )
+            restorePanelAfterAutoPlay(appContext, packageName, panelToRestore)
         }
+    }
+
+    private suspend fun restorePanelAfterAutoPlay(context: Context, mediaPackage: String, panelPackage: String?) {
+        if (panelPackage == null || panelPackage == mediaPackage) return
+        // Si entretanto el usuario abrió otra app, el panel ya es suyo.
+        if (PanelApplicationSession.rememberedPackage(context) != mediaPackage) return
+        withContext(Dispatchers.Main) { launchApplicationInContentArea(context, panelPackage) }
     }
 
     private fun isAnyMediaPlaying(): Boolean = mediaControllers.any {
@@ -503,14 +552,20 @@ internal object MediaRuntime {
 
     private fun sendMediaButtonToPackage(context: Context, packageName: String, keyCode: Int) {
         val eventTime = SystemClock.uptimeMillis()
+        val receiver = context.packageManager
+            .queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(packageName), 0)
+            .firstOrNull()?.activityInfo?.name
         listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { action ->
             context.sendBroadcast(
                 Intent(Intent.ACTION_MEDIA_BUTTON)
                     .setPackage(packageName)
+                    .apply { receiver?.let { component = ComponentName(packageName, it) } }
+                    // Si la ROM la detuvo al quitar el contacto, sin este indicador no lo recibe.
+                    .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES or Intent.FLAG_RECEIVER_FOREGROUND)
                     .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(eventTime, eventTime, action, keyCode, 0)),
             )
         }
-        TelemetryLog.event("MEDIA_AUTOPLAY", "media button sent source=$packageName")
+        TelemetryLog.event("MEDIA_AUTOPLAY", "media button sent source=$packageName receiver=${receiver ?: "none"}")
     }
 
     private fun pauseCurrentMedia(context: Context, packageName: String) {
@@ -664,6 +719,7 @@ internal object MediaRuntime {
     /** Tras ACC_ON la ROM restaura su tarea y su audio en unos segundos; no pisarla. */
     private const val AUTO_PLAY_START_DELAY_MS = 8_000L
     private const val AUTO_PLAY_RETRY_MS = 2_000L
-    private const val AUTO_PLAY_ATTEMPTS = 10
+    private const val AUTO_PLAY_ATTEMPTS = 14
+    private const val AUTO_PLAY_OPEN_ATTEMPT = 4
     private const val AUTO_PLAY_DEBOUNCE_MS = 60_000L
 }

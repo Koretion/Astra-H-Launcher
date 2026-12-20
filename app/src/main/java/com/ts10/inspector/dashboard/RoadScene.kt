@@ -160,6 +160,7 @@ internal fun RuntimeVehicleView(
         layout = layout,
         foreground = colors.primary,
     )
+    if (signals.cruiseActive == true) CruiseControlIndicator(layout, colors.dark)
 }
 
 /** A confirmed traffic light always occupies the same dashboard position, independent of zoom. */
@@ -706,4 +707,21 @@ private fun GearPatternIndicator(
     }
 }
 
+/** Testigo de control de crucero activo, centrado encima del redondel de la marcha. */
+@Composable
+private fun CruiseControlIndicator(layout: LauncherLayout, darkTheme: Boolean) {
+    Image(
+        painter = painterResource(R.drawable.ic_cruise_control),
+        contentDescription = stringResource(R.string.body_cruise),
+        colorFilter = ColorFilter.tint(if (darkTheme) Color(0xFFC8FF00) else Color(0xFF2E8B2E)),
+        modifier = Modifier
+            .offset(
+                x = layout.dp(VehicleSceneWidth - 24f - (GEAR_ICON_SIZE + CRUISE_ICON_SIZE) / 2f),
+                y = layout.dp(300f + (29f - GEAR_ICON_SIZE) / 2f - CRUISE_ICON_SIZE - 5f),
+            )
+            .size(layout.dp(CRUISE_ICON_SIZE)),
+    )
+}
+
 private const val GEAR_ICON_SIZE = 34f
+private const val CRUISE_ICON_SIZE = 34f

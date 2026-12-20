@@ -186,8 +186,12 @@ internal object FuelRangeEstimator {
             if (confirmedPreRefuelSender == null) previousSessionSenderLevel = reading.senderLevel
         }
         if (!trustedFuelIsFresh && estimatedLiters != null) {
-            val implausibleDrop = distanceEstimate != null &&
-                isSenderImplausiblyBelowDistance(estimatedLiters, distanceEstimate, fuelAnchorLiters)
+            val implausibleDrop = distanceEstimate != null && isSenderImplausiblyLow(
+                senderLiters = estimatedLiters,
+                anchorLiters = fuelAnchorLiters,
+                anchorOdometerKm = fuelAnchorOdometerKm,
+                currentOdometerKm = VehicleMileageTracker.state.value.vehicleOdometerKm,
+            )
             senderFaultSuspected = implausibleDrop
             if (implausibleDrop) {
                 updateFuelLiters(requireNotNull(distanceEstimate), DISTANCE_FUEL_SOURCE, refreshAnchor = false)
@@ -471,23 +475,23 @@ internal fun estimateFuelFromDistance(
     return (anchorLiters - consumed).coerceIn(0f, FUEL_TANK_CAPACITY_LITERS)
 }
 
-private const val MAX_SENDER_DROP_BELOW_DISTANCE_ESTIMATE_LITERS = 3f
-private const val MAX_SENDER_DROP_FRACTION_OF_CONSUMED = 0.4f
+private const val SENDER_FAULT_MARGIN_LITERS = 3f
+private const val MAX_REAL_CONSUMPTION_L_PER_100_KM = 15f
 
 /**
- * La media aprendida solo cuenta tramos en marcha, así que el ralentí en ciudad hace que la
- * estimación por distancia se quede corta. El 15/12 el aforador (0x9E) coincidía con la aguja en
- * 1/2 mientras la distancia sumaba 4,9 L más; la tolerancia crece con lo consumido desde el ancla.
+ * El aforador solo se descarta si marca menos de lo que quedaría gastando
+ * [MAX_REAL_CONSUMPTION_L_PER_100_KM] desde el ancla. No se compara con la media aprendida: es una
+ * media móvil de los últimos kilómetros y, al bajar de 9,7 a 8,7 L/100 el 19/12, daba por averiado
+ * un aforador que leía bien tras 180 km.
  */
-internal fun isSenderImplausiblyBelowDistance(
+internal fun isSenderImplausiblyLow(
     senderLiters: Float,
-    distanceLiters: Float,
     anchorLiters: Float?,
+    anchorOdometerKm: Double?,
+    currentOdometerKm: Double?,
 ): Boolean {
-    val consumed = ((anchorLiters ?: distanceLiters) - distanceLiters).coerceAtLeast(0f)
-    val tolerance = maxOf(
-        MAX_SENDER_DROP_BELOW_DISTANCE_ESTIMATE_LITERS,
-        consumed * MAX_SENDER_DROP_FRACTION_OF_CONSUMED,
-    )
-    return senderLiters < distanceLiters - tolerance
+    val lowestPlausible = estimateFuelFromDistance(
+        anchorLiters, anchorOdometerKm, currentOdometerKm, MAX_REAL_CONSUMPTION_L_PER_100_KM,
+    ) ?: return false
+    return senderLiters < lowestPlausible - SENDER_FAULT_MARGIN_LITERS
 }
