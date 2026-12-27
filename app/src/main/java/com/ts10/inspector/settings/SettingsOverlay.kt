@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ts10.inspector.dashboard.VehicleSceneFocus
 import com.ts10.inspector.dashboard.VehicleSceneFocusRequest
 import com.ts10.inspector.ui.DesignGrid
+import com.ts10.inspector.ui.rememberMirroredLayout
 import com.ts10.inspector.ui.LauncherLayout
 import com.ts10.inspector.ui.LocalDashboardColors
 
@@ -230,7 +231,7 @@ internal fun DashboardSettingsOverlay(layout: LauncherLayout, onDismiss: () -> U
         val panelHeight = maxHeight.value / layout.scale
         Row(
             modifier = Modifier
-                .offset(x = layout.dp(DesignGrid.VehiclePanelWidth))
+                .offset(x = layout.dp(if (rememberMirroredLayout()) 0f else DesignGrid.VehiclePanelWidth))
                 .size(layout.dp(panelWidth), layout.dp(panelHeight))
                 .background(colors.modalBackground)
                 .clickable { },

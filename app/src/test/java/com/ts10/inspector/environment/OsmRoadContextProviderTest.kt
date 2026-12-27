@@ -188,6 +188,46 @@ class OsmRoadContextProviderTest {
     }
 
     @Test
+    fun `at motorway speed a street is never matched even as the only candidate`() {
+        val motorway = OsmRoadWay(
+            id = 30,
+            tags = mapOf("highway" to "motorway", "ref" to "MA-20", "maxspeed" to "100", "oneway" to "yes"),
+            geometry = listOf(OsmCoordinate(39.99, -3.0), OsmCoordinate(40.0, -3.0)),
+        )
+        fun parallel(highway: String) = OsmRoadWay(
+            id = 31,
+            tags = mapOf("highway" to highway, "name" to "Calle paralela", "maxspeed" to "50"),
+            geometry = listOf(OsmCoordinate(40.002, -2.9997), OsmCoordinate(40.008, -2.9997)),
+        )
+        fun match(way: OsmRoadWay, previous: OsmRoadWay?, speedKmh: Float) =
+            matchOsmRoad(listOf(way), 40.005, -2.9997, 0f, previous?.id, 65.0, speedKmh = speedKmh, lastWay = previous)?.wayId
+
+        assertNull(match(parallel("residential"), null, 85f))
+        // La autovía ya no está en la caché nueva: se compara con la copia de la última vía.
+        assertNull(match(parallel("secondary"), motorway, 85f))
+        assertEquals(31L, match(parallel("secondary"), null, 85f))
+        assertEquals(31L, match(parallel("residential"), motorway, 40f))
+    }
+
+    @Test
+    fun `at speed the motorway still continues into a road it touches`() {
+        val motorway = OsmRoadWay(
+            id = 30,
+            tags = mapOf("highway" to "motorway", "oneway" to "yes"),
+            geometry = listOf(OsmCoordinate(39.99, -3.0), OsmCoordinate(40.0, -3.0)),
+        )
+        val trunk = OsmRoadWay(
+            id = 32,
+            tags = mapOf("highway" to "trunk", "maxspeed" to "80"),
+            geometry = listOf(OsmCoordinate(40.0, -3.0), OsmCoordinate(40.01, -3.0)),
+        )
+        assertEquals(
+            32L,
+            matchOsmRoad(listOf(trunk), 40.005, -3.0, 0f, 30L, 65.0, speedKmh = 90f, lastWay = motorway)?.wayId,
+        )
+    }
+
+    @Test
     fun `inherits a unique speed from an adjacent segment of the same named road`() {
         val selected = OsmRoadWay(
             id = 20,

@@ -155,6 +155,8 @@
     <string name="conn_tyres">Neumáticos</string>
     <string name="conn_tpms_usb_detected">TPMS USB detectado</string>
     <string name="conn_hint">Pulsa GMLAN-USB u OBD2 para buscar y elegir el dispositivo.</string>
+    <string name="display_right_hand_drive">Conducción inglesa</string>
+    <string name="display_right_hand_drive_hint">Volante a la derecha: panel del launcher a la derecha y navegador a la izquierda</string>
     <string name="display_3d_view">Vista 3D</string>
     <string name="display_3d_view_hint">Coche 3D animado parado y en marcha; OFF o un fallo muestran la vista 2D</string>
     <string name="display_online_weather">Meteorología por Internet</string>

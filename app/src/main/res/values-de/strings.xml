@@ -155,6 +155,8 @@
     <string name="conn_tyres">Reifen</string>
     <string name="conn_tpms_usb_detected">USB-TPMS erkannt</string>
     <string name="conn_hint">Tippe auf GMLAN-USB oder OBD2, um das Gerät zu suchen und zu wählen.</string>
+    <string name="display_right_hand_drive">Rechtslenker</string>
+    <string name="display_right_hand_drive_hint">Launcher-Bereich rechts und Navigation links</string>
     <string name="display_3d_view">3D-Ansicht</string>
     <string name="display_3d_view_hint">Animiertes 3D-Auto im Stand und während der Fahrt; AUS oder ein Fehler zeigt die 2D-Ansicht</string>
     <string name="display_online_weather">Wetter aus dem Internet</string>

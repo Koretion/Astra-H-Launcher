@@ -104,12 +104,12 @@ class SwCanVehicleDecoderTest {
     fun `decodes odometer fuel temperature and voltage`() {
         accept(0x190, 0x00, 0x00, 0x78, 0x90, 0x00, 0x03, 0xFF)
         accept(0x375, 0x00, 0x78)
-        accept(0x445, 0x00, 0x7A)
+        accept(0x350, 0x00, 0x01, 0xC8, 0x00)
         accept(0x500, 0x00, 0x6E)
 
         assertEquals(123456.0, decoder.signals.odometerKm!!, 0.001)
         assertEquals(0x78, decoder.signals.fuelRawByte)
-        assertEquals(21f, decoder.signals.outdoorTemperatureCelsius!!, 0.001f)
+        assertEquals(17f, decoder.signals.outdoorTemperatureCelsius!!, 0.001f)
         assertEquals(13.75f, decoder.signals.batteryVoltage!!, 0.001f)
     }
 

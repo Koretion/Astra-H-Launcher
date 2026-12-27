@@ -31,6 +31,7 @@ internal data class DirectCanBodyFreshness(
 
 internal object VehicleStateFusion {
     @Volatile private var gpsSpeedKmh = 0
+    private val outdoorTemperatureFilter = OutdoorTemperatureFilter()
     @Volatile private var canSpeedSupported = false
     @Volatile private var lastCanSpeedKmh = 0
     @Volatile private var lastCanSpeedUpdate = 0L
@@ -79,6 +80,7 @@ internal object VehicleStateFusion {
     }
 
     fun onAccessoryOff() {
+        outdoorTemperatureFilter.reset()
         gpsSpeedKmh = 0
         canSpeedSupported = false
         lastCanSpeedKmh = 0
@@ -107,6 +109,8 @@ internal object VehicleStateFusion {
                         }
                     }
                 }
+                val outdoorTemperature = can.outdoorTemperatureCelsius?.takeIf { can.connected }
+                    ?.let { outdoorTemperatureFilter.resolve(it, LauncherStore.state.value.speedKmh, now) }
                 val wheelSpeeds = can.hsWheelSpeeds.takeIf {
                     can.connected && now - can.hsWheelSpeedUpdatedElapsedMs <= DIRECT_CAN_TIMEOUT_MS
                 }
@@ -175,12 +179,12 @@ internal object VehicleStateFusion {
                         frontRightDoorOpen = if (swBodyFresh) can.swPassengerDoorOpen == true else current.frontRightDoorOpen,
                         trunkOpen = if (swBodyFresh) can.swTrunkOpen == true else current.trunkOpen,
                         outdoorTemperature = if (!LauncherStore.qfOutsideTemperatureReceived &&
-                            can.connected && can.swOutdoorTemperatureCelsius != null
+                            outdoorTemperature != null
                         ) {
                             String.format(
                                 Locale.getDefault(),
                                 "%.1f\u00b0",
-                                can.swOutdoorTemperatureCelsius,
+                                outdoorTemperature,
                             )
                         } else {
                             current.outdoorTemperature

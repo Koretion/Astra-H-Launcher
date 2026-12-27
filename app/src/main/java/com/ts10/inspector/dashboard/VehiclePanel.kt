@@ -43,10 +43,12 @@ import com.ts10.inspector.diagnostics.VolumeInteractionDiagnostics
 import com.ts10.inspector.launcher.LauncherActions
 import com.ts10.inspector.panel.rememberInstalledApplications
 import com.ts10.inspector.settings.DashboardPreferences
+import com.ts10.inspector.settings.LocalVisionMode
 import com.ts10.inspector.ui.DashboardAssetIcon
 import com.ts10.inspector.ui.DashboardColors
 import com.ts10.inspector.ui.LauncherLayout
 import com.ts10.inspector.ui.LocalDashboardColors
+import com.ts10.inspector.ui.MirroredPositions
 import com.ts10.inspector.vehicle3d.ParkedViewState
 import com.ts10.inspector.vehicle3d.Vehicle3dOffscreenEngine
 
@@ -56,6 +58,11 @@ internal fun VehiclePanel(
     actions: LauncherActions,
     layout: LauncherLayout,
     modifier: Modifier = Modifier,
+    /**
+     * Falso en la copia que la actividad deja bajo la ventana del servicio: el motor 3D es uno solo
+     * y, si las dos le mandan su vista, la aérea de los neumáticos vuelve a la normal al momento.
+     */
+    drives3d: Boolean = true,
 ) {
     val context = LocalContext.current
     val settings by DashboardPreferences.get(context).state.collectAsStateWithLifecycle()
@@ -98,7 +105,7 @@ internal fun VehiclePanel(
         if (offscreen3d) Vehicle3dOffscreenEngine.start(context)
         onDispose { if (offscreen3d) Vehicle3dOffscreenEngine.stop() }
     }
-    if (offscreen3d) {
+    if (offscreen3d && drives3d) {
         Vehicle3dSceneFeeder(
             paintArgb = settings.vehiclePaintArgb(colors.primary.toArgb()),
             floorArgb = settings.floorColorArgb,
@@ -106,10 +113,13 @@ internal fun VehiclePanel(
             topView = vehiclePage == TIRE_PAGE,
             focus = sceneFocus,
             drivingZoomMode = settings.drivingZoomMode,
+            trafficDetection = settings.localVisionObjectsEnabled &&
+                settings.localVisionMode == LocalVisionMode.ACTIVE,
         )
     }
+    val mirrored = settings.mirroredLayout
     Box(modifier = modifier.background(colors.background)) {
-        RuntimeClockAndWeather(layout, colors, actions.onWeather)
+        MirroredPositions(mirrored) { RuntimeClockAndWeather(layout, colors, actions.onWeather) }
         HorizontalPager(
             state = vehiclePager,
             modifier = Modifier
@@ -142,6 +152,7 @@ internal fun VehiclePanel(
                             settings.vehicleColorMode,
                             settings.drivingZoomMode,
                             settings.vehicleSceneMode,
+                            mirrored,
                         )
                     }
                     // Las páginas de datos, en el hueco bajo los botones.
@@ -163,17 +174,19 @@ internal fun VehiclePanel(
         VehiclePagerDots(vehiclePage, layout, colors)
         // The sign belongs to the road scene. On the other CID pages it covered useful content,
         // most noticeably the front-left tire card.
-        RuntimeSpeed(
-            layout = layout,
-            foreground = colors.primary,
-            showSpeedLimit = vehiclePage == 0,
-            hideSpeedLimitWhenParked = offscreen3d,
-        )
-        EconomicShiftIndicator(layout, colors)
-        RuntimeClimate(layout, colors)
-        RuntimeMediaSection(actions, installedApplications, layout, colors)
-        QuickActions(actions, layout, colors)
-        RuntimeTrafficLightIndicator(layout)
+        MirroredPositions(mirrored) {
+            RuntimeSpeed(
+                layout = layout,
+                foreground = colors.primary,
+                showSpeedLimit = vehiclePage == 0,
+                hideSpeedLimitWhenParked = offscreen3d,
+            )
+            EconomicShiftIndicator(layout, colors)
+            RuntimeClimate(layout, colors)
+            RuntimeMediaSection(actions, installedApplications, layout, colors)
+            QuickActions(actions, layout, colors)
+            if (settings.localVisionObjectsEnabled) RuntimeTrafficLightIndicator(layout)
+        }
         FuelRangePopup(layout, colors)
         RefuelDetectedPopup(layout, colors)
     }

@@ -27,6 +27,8 @@ data class DashboardSettings(
     val fusedLocationEnabled: Boolean = false,
     /** Dar al play a la fuente de música activa (o la predeterminada) al arrancar el coche. */
     val autoPlayMediaOnStart: Boolean = false,
+    /** Volante a la derecha: panel del launcher a la derecha y navegador a la izquierda. */
+    val mirroredLayout: Boolean = false,
     val qfDoorPopupEnabled: Boolean = false,
     val qfClimatePopupEnabled: Boolean = false,
     val qfDataShareSteeringEnabled: Boolean = false,
@@ -170,6 +172,15 @@ class DashboardPreferences private constructor(private val context: Context) {
                 .putBoolean(KEY_LOCAL_VISION_TRIMMED, true)
                 .apply()
         }
+        // Hasta 0.5.18 se podían activar los objetos con la visión local apagada y no pasaba nada.
+        if (!stored.getBoolean(KEY_LOCAL_VISION_OBJECTS_LINKED, false)) {
+            stored.edit().apply {
+                if (stored.getBoolean(KEY_LOCAL_VISION_OBJECTS, false)) {
+                    putString(KEY_LOCAL_VISION_MODE, LocalVisionMode.ACTIVE.name)
+                }
+                putBoolean(KEY_LOCAL_VISION_OBJECTS_LINKED, true)
+            }.apply()
+        }
     }
     private val mutableState = MutableStateFlow(read(preferences))
     val state: StateFlow<DashboardSettings> = mutableState.asStateFlow()
@@ -237,6 +248,10 @@ class DashboardPreferences private constructor(private val context: Context) {
         preferences.edit().putBoolean(KEY_AUTO_PLAY_MEDIA, enabled).apply()
     }
 
+    fun setMirroredLayout(enabled: Boolean) {
+        preferences.edit().putBoolean(KEY_MIRRORED_LAYOUT, enabled).apply()
+    }
+
     fun setQfDoorPopupEnabled(enabled: Boolean) {
         preferences.edit().putBoolean(KEY_QF_DOOR_POPUP, enabled).apply()
     }
@@ -302,8 +317,14 @@ class DashboardPreferences private constructor(private val context: Context) {
     }
 
     fun setLocalVisionObjectsEnabled(enabled: Boolean) {
-        preferences.edit().putBoolean(KEY_LOCAL_VISION_OBJECTS, enabled).apply()
+        // El detector necesita la visión local activa, y activa sin objetos solo gasta GPU.
+        val mode = if (enabled) LocalVisionMode.ACTIVE else LocalVisionMode.OFF
+        preferences.edit()
+            .putBoolean(KEY_LOCAL_VISION_OBJECTS, enabled)
+            .putString(KEY_LOCAL_VISION_MODE, mode.name)
+            .apply()
         LocalVisionPipeline.applyObjectDetectionEnabled(enabled)
+        LocalVisionPipeline.applyMode(mode)
     }
 
     private fun edit(key: String, value: String) {
@@ -324,6 +345,7 @@ class DashboardPreferences private constructor(private val context: Context) {
         private const val KEY_ONLINE_WEATHER = "online_weather"
         private const val KEY_FUSED_LOCATION = "fused_location_enabled"
         private const val KEY_AUTO_PLAY_MEDIA = "auto_play_media_on_start"
+        private const val KEY_MIRRORED_LAYOUT = "mirrored_layout"
         private const val KEY_QF_DOOR_POPUP = "qf_door_popup_enabled"
         private const val KEY_QF_CLIMATE_POPUP = "qf_climate_popup_enabled"
         private const val KEY_QF_DATA_SHARE_STEERING = "qf_data_share_steering_enabled"
@@ -339,6 +361,7 @@ class DashboardPreferences private constructor(private val context: Context) {
         private const val KEY_LOCAL_VISION_CAPTURE_MODE = "local_vision_capture_mode"
         private const val KEY_LOCAL_VISION_OBJECTS = "local_vision_objects_enabled"
         private const val KEY_LOCAL_VISION_TRIMMED = "local_vision_trimmed_0_5_15"
+        private const val KEY_LOCAL_VISION_OBJECTS_LINKED = "local_vision_objects_linked_0_5_19"
         private const val KEY_SPEED_UNIT = "speed_unit"
         private const val KEY_TEMPERATURE_UNIT = "temperature_unit"
         private const val KEY_TIME_FORMAT = "time_format"
@@ -391,6 +414,7 @@ class DashboardPreferences private constructor(private val context: Context) {
             }.getOrDefault(AppLanguage.AUTO),
             fusedLocationEnabled = preferences.getBoolean(KEY_FUSED_LOCATION, false),
             autoPlayMediaOnStart = preferences.getBoolean(KEY_AUTO_PLAY_MEDIA, false),
+            mirroredLayout = preferences.getBoolean(KEY_MIRRORED_LAYOUT, false),
             qfDoorPopupEnabled = preferences.getBoolean(KEY_QF_DOOR_POPUP, false),
             qfClimatePopupEnabled = preferences.getBoolean(KEY_QF_CLIMATE_POPUP, false),
             qfDataShareSteeringEnabled = preferences.getBoolean(KEY_QF_DATA_SHARE_STEERING, false),

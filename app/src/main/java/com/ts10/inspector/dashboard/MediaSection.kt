@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -117,7 +119,9 @@ private fun MediaSection(
     ) {
         MediaApplicationIcon(activeMediaApplication, layout)
     }
-    MediaReferenceButton(316f, 123f, 104f, 18f, actions.onPrevious, buttonColor, layout) {
+    // Reflejado, «anterior» sigue a la izquierda de «siguiente».
+    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+    MediaReferenceButton(if (mirrored) 656f else 316f, 123f, 104f, 18f, actions.onPrevious, buttonColor, layout) {
         ReferenceIcon(R.drawable.icon_back, 54f, 54f, foreground, layout)
     }
     MediaReferenceButton(486f, 123f, 104f, 18f, actions.onPlayPause, buttonColor, layout) {
@@ -127,7 +131,7 @@ private fun MediaSection(
             ReferenceIcon(R.drawable.icon_play, 54f, 54f, foreground, layout)
         }
     }
-    MediaReferenceButton(656f, 123f, 104f, 18f, actions.onNext, buttonColor, layout) {
+    MediaReferenceButton(if (mirrored) 316f else 656f, 123f, 104f, 18f, actions.onNext, buttonColor, layout) {
         ReferenceIcon(R.drawable.icon_next, 54f, 54f, foreground, layout)
     }
     MediaReferenceButton(826f, 123f, 104f, 18f, actions.onSelectMediaSource, buttonColor, layout) {

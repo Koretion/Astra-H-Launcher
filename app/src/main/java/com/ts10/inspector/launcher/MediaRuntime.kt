@@ -8,6 +8,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.session.MediaController
 import android.media.session.PlaybackState
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.KeyEvent
 import com.ts10.inspector.diagnostics.TelemetryLog
@@ -34,6 +35,30 @@ private data class MediaNotificationSnapshot(
     val playing: Boolean,
 )
 
+internal enum class PlaybackStep { WAIT, PLAY, MEDIA_BUTTON, OPEN_IN_PANEL }
+
+/**
+ * Siguiente paso para que una app empiece a sonar. Tener MediaSession no basta: Spotify recién
+ * despertado la publica sin cola e ignora play(), así que pasado [openAttempt] se abre igualmente.
+ */
+internal fun nextPlaybackStep(
+    hasSession: Boolean,
+    buffering: Boolean,
+    mediaButtonSent: Boolean,
+    openedInPanel: Boolean,
+    attempt: Int,
+    /** Null si no se debe abrir la app en el panel. */
+    openAttempt: Int?,
+): PlaybackStep = when {
+    buffering -> PlaybackStep.WAIT
+    !openedInPanel && openAttempt != null && attempt >= openAttempt -> PlaybackStep.OPEN_IN_PANEL
+    hasSession -> PlaybackStep.PLAY
+    // Sin MediaSession la app no está en marcha: su receptor de botones multimedia la arranca y
+    // reanuda la última cola sin abrirla en el panel.
+    !mediaButtonSent -> PlaybackStep.MEDIA_BUTTON
+    else -> PlaybackStep.WAIT
+}
+
 /** Media sources: Android MediaSessions, notifications and the QF radio, USB and Bluetooth players. */
 internal object MediaRuntime {
     var mediaController: MediaController? = null
@@ -50,7 +75,10 @@ internal object MediaRuntime {
     private var bluetoothRelayMetadata: MediaNotificationSnapshot? = null
     private var heldMediaFocusRequest: AudioFocusRequest? = null
     private var mediaPlaybackResumeJob: Job? = null
-    private var startupAutoPlayJob: Job? = null
+    private var playbackStartJob: Job? = null
+    private var playbackStartedByButton = false
+    private var lastPlayingPackage: String? = null
+    private var lastSessionLostElapsedMs = 0L
     private var lastStartupAutoPlayElapsedMs = 0L
 
     fun setMediaController(controller: MediaController?) {
@@ -61,6 +89,7 @@ internal object MediaRuntime {
     fun setMediaControllers(controllers: List<MediaController>, selected: MediaController?) {
         mediaControllers = controllers.distinctBy { it.sessionToken }
         setMediaController(selected)
+        resumeAfterSessionLost()
     }
 
     fun updateMediaState(controller: MediaController? = mediaController) {
@@ -106,6 +135,9 @@ internal object MediaRuntime {
         val packageName = controller.packageName
         val activelyPlaying = playback?.state == PlaybackState.STATE_PLAYING ||
             playback?.state == PlaybackState.STATE_BUFFERING
+        // Sin estado no se sabe nada: es lo que devuelve la sesión de una app que acaba de morir.
+        if (activelyPlaying) lastPlayingPackage = packageName
+        else if (playback != null && lastPlayingPackage == packageName) lastPlayingPackage = null
         if (qfRadioActive && packageName !in QF_RADIO_PACKAGES && !activelyPlaying) return
         if (qfBluetoothActive && packageName != QF_BLUETOOTH_PACKAGE && !activelyPlaying) return
         if (activelyPlaying && packageName !in QF_RADIO_PACKAGES) {
@@ -305,11 +337,14 @@ internal object MediaRuntime {
             }
             controller != null -> {
                 if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
+                    cancelPlaybackStart(context)
                     controller.transportControls.pause()
                 } else {
-                    controller.transportControls.play()
+                    startPlayback(context, controller.packageName)
                 }
             }
+            // La tecla global va a la última app que sonó, que puede no ser la elegida.
+            packageName != null && !LauncherStore.state.value.mediaPlaying -> startPlayback(context, packageName)
             else -> dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         }
     }
@@ -330,6 +365,7 @@ internal object MediaRuntime {
     }
 
     fun stopMedia(context: Context) {
+        cancelPlaybackStart(context)
         val packageName = activeMediaPackage(context)
         val controller = mediaControllerForPackage(packageName)
         when {
@@ -364,6 +400,7 @@ internal object MediaRuntime {
 
     fun selectMediaSource(context: Context, packageName: String) {
         mediaPlaybackResumeJob?.cancel()
+        cancelPlaybackStart(context)
         val preferences = DashboardPreferences.get(context)
         val currentPackage = activeMediaPackage(context)
         selectedExternalMediaPackage = packageName.takeUnless {
@@ -458,14 +495,24 @@ internal object MediaRuntime {
         if (!DashboardPreferences.current(appContext).autoPlayMediaOnStart) return
         val now = SystemClock.elapsedRealtime()
         // ACC_ON llega a la vez por el receptor del manifiesto y por el del runtime.
-        if (startupAutoPlayJob?.isActive == true ||
+        if (playbackStartJob?.isActive == true ||
             (lastStartupAutoPlayElapsedMs != 0L && now - lastStartupAutoPlayElapsedMs < AUTO_PLAY_DEBOUNCE_MS)
         ) {
             return
         }
         lastStartupAutoPlayElapsedMs = now
-        startupAutoPlayJob = LauncherStore.scope.launch {
+        playbackStartedByButton = false
+        playbackStartJob = LauncherStore.scope.launch {
             delay(AUTO_PLAY_START_DELAY_MS)
+            // La ROM también reinicia el proceso al quitar el contacto: con la pantalla apagada el
+            // coche sigue parado y el arranque queda pendiente.
+            if (trigger == TRIGGER_PROCESS_START &&
+                appContext.getSystemService(PowerManager::class.java)?.isInteractive == false
+            ) {
+                lastStartupAutoPlayElapsedMs = 0L
+                TelemetryLog.event("MEDIA_AUTOPLAY", "postponed trigger=$trigger: screen off")
+                return@launch
+            }
             val packageName = if (qfRadioActive || qfBluetoothActive) {
                 activeMediaPackage(appContext)
             } else {
@@ -473,70 +520,150 @@ internal object MediaRuntime {
             }
             if (packageName == null || packageName in QF_RADIO_PACKAGES) {
                 TelemetryLog.event("MEDIA_AUTOPLAY", "skipped trigger=$trigger source=${packageName ?: "none"}")
-                return@launch
+            } else {
+                runPlaybackStart(appContext, packageName, trigger, AUTO_PLAY_OPEN_ATTEMPT) { isAnyMediaPlaying() }
             }
-            var attempt = 0
-            var mediaButtonSent = false
-            var openedInPanel = false
-            var panelToRestore: String? = null
-            while (attempt < AUTO_PLAY_ATTEMPTS) {
-                attempt++
-                if (isAnyMediaPlaying()) {
-                    TelemetryLog.event(
-                        "MEDIA_AUTOPLAY",
-                        "playing trigger=$trigger source=$packageName attempt=$attempt openedInPanel=$openedInPanel",
-                    )
-                    restorePanelAfterAutoPlay(appContext, packageName, panelToRestore)
-                    return@launch
-                }
-                val controller = mediaControllers.firstOrNull { it.packageName == packageName }
-                when {
-                    packageName == QF_BLUETOOTH_PACKAGE -> {
-                        sendQfBluetoothMusicCommand(appContext, QF_BT_MUSIC_PLAY)
-                        LauncherStore.state.update { it.copy(mediaPlaying = true) }
-                        TelemetryLog.event("MEDIA_AUTOPLAY", "bluetooth play trigger=$trigger")
-                        return@launch
-                    }
-                    packageName == QF_MUSIC_PACKAGE -> {
-                        sendQfMusicCommand(appContext, switch = 0, play = true)
-                        TelemetryLog.event("MEDIA_AUTOPLAY", "usb music play trigger=$trigger")
-                        return@launch
-                    }
-                    controller != null -> runCatching { controller.transportControls.play() }
-                    // Sin MediaSession la app aún no está en marcha: su receptor de botones
-                    // multimedia la arranca y reanuda la última cola sin abrirla en el panel.
-                    !mediaButtonSent -> {
-                        mediaButtonSent = true
-                        sendMediaButtonToPackage(appContext, packageName, KeyEvent.KEYCODE_MEDIA_PLAY)
-                    }
-                    // El botón no la despertó: se abre en el panel, se le da al play en cuanto
-                    // publique su MediaSession y después vuelve la app que estaba en el panel.
-                    !openedInPanel && attempt >= AUTO_PLAY_OPEN_ATTEMPT -> {
-                        val blockReason = panelAutomaticRestoreBlockReason(appContext)
-                        if (blockReason == null) {
-                            openedInPanel = true
-                            panelToRestore = PanelApplicationSession.rememberedPackage(appContext)
-                                ?: DashboardPreferences.current(appContext).navigationPackage
-                            TelemetryLog.event(
-                                "MEDIA_AUTOPLAY",
-                                "opening in panel source=$packageName restore=$panelToRestore",
-                            )
-                            withContext(Dispatchers.Main) {
-                                launchApplicationInContentArea(appContext, packageName)
-                            }
-                        } else {
-                            TelemetryLog.event("MEDIA_AUTOPLAY", "panel open blocked: $blockReason")
-                        }
-                    }
-                }
-                delay(AUTO_PLAY_RETRY_MS)
-            }
-            TelemetryLog.event(
-                "MEDIA_AUTOPLAY",
-                "gave up trigger=$trigger source=$packageName mediaButton=$mediaButtonSent playing=${isAnyMediaPlaying()}",
-            )
-            restorePanelAfterAutoPlay(appContext, packageName, panelToRestore)
+            setAutoPlayPending(appContext, false)
         }
+    }
+
+    /**
+     * Tras quitar el contacto la ROM mata las apps y congela el proceso nuevo a medio arrancar. Al
+     * volver a dar el contacto, ACC_ON se emite antes de que haya receptores registrados y se
+     * pierde (23/12): el arranque se deduce de que el último apagado quedó sin atender.
+     */
+    fun autoPlayAfterMissedCarStart(context: Context) {
+        if (mediaStatePreferences(context).getBoolean(KEY_AUTO_PLAY_PENDING, false)) {
+            autoPlayOnCarStart(context, TRIGGER_PROCESS_START)
+        }
+    }
+
+    fun onAccessoryOff(context: Context) {
+        playbackStartJob?.cancel()
+        lastStartupAutoPlayElapsedMs = 0L
+        lastPlayingPackage = null
+        setAutoPlayPending(context, true)
+    }
+
+    /** Escritura síncrona: la ROM puede matar el proceso justo después de quitar el contacto. */
+    private fun setAutoPlayPending(context: Context, pending: Boolean) {
+        mediaStatePreferences(context).edit().putBoolean(KEY_AUTO_PLAY_PENDING, pending).commit()
+    }
+
+    private fun mediaStatePreferences(context: Context) =
+        context.applicationContext.getSharedPreferences("media_runtime", Context.MODE_PRIVATE)
+
+    /** El usuario toma el mando: tampoco debe sonar sola si el proceso se reinicia después. */
+    private fun cancelPlaybackStart(context: Context) {
+        playbackStartJob?.cancel()
+        setAutoPlayPending(context, false)
+    }
+
+    /** Botón de play: insiste hasta que suene y, si la app no responde cerrada, la abre en el panel. */
+    private fun startPlayback(context: Context, packageName: String) {
+        if (playbackStartJob?.isActive == true && playbackStartedByButton) return
+        cancelPlaybackStart(context)
+        playbackStartedByButton = true
+        val appContext = context.applicationContext
+        playbackStartJob = LauncherStore.scope.launch {
+            runPlaybackStart(appContext, packageName, "button", BUTTON_OPEN_ATTEMPT) { isMediaPlaying(packageName) }
+        }
+    }
+
+    /** La app que sonaba ha muerto sin pausa previa (el 23/12 cayeron Spotify y Waze a la vez). */
+    private fun resumeAfterSessionLost() {
+        val packageName = lastPlayingPackage ?: return
+        if (mediaControllers.any { it.packageName == packageName }) return
+        lastPlayingPackage = null
+        val context = LauncherStore.applicationContext ?: return
+        if (!LauncherStore.accessoryOn || !DashboardPreferences.current(context).autoPlayMediaOnStart) return
+        val now = SystemClock.elapsedRealtime()
+        if (playbackStartJob?.isActive == true ||
+            (lastSessionLostElapsedMs != 0L && now - lastSessionLostElapsedMs < SESSION_LOST_DEBOUNCE_MS)
+        ) {
+            return
+        }
+        lastSessionLostElapsedMs = now
+        playbackStartedByButton = false
+        playbackStartJob = LauncherStore.scope.launch {
+            delay(SESSION_LOST_DELAY_MS)
+            // En marcha no se quita el navegador del panel para abrir la app de música.
+            runPlaybackStart(context, packageName, "session_lost", openAttempt = null) { isAnyMediaPlaying() }
+        }
+    }
+
+    private suspend fun runPlaybackStart(
+        appContext: Context,
+        packageName: String,
+        trigger: String,
+        openAttempt: Int?,
+        isPlaying: () -> Boolean,
+    ) {
+        var mediaButtonSent = false
+        var openedInPanel = false
+        var panelToRestore: String? = null
+        for (attempt in 1..AUTO_PLAY_ATTEMPTS) {
+            if (isPlaying()) {
+                TelemetryLog.event(
+                    "MEDIA_AUTOPLAY",
+                    "playing trigger=$trigger source=$packageName attempt=$attempt openedInPanel=$openedInPanel",
+                )
+                restorePanelAfterAutoPlay(appContext, packageName, panelToRestore)
+                return
+            }
+            if (packageName == QF_BLUETOOTH_PACKAGE) {
+                sendQfBluetoothMusicCommand(appContext, QF_BT_MUSIC_PLAY)
+                LauncherStore.state.update { it.copy(mediaPlaying = true) }
+                TelemetryLog.event("MEDIA_AUTOPLAY", "bluetooth play trigger=$trigger")
+                return
+            }
+            if (packageName == QF_MUSIC_PACKAGE) {
+                sendQfMusicCommand(appContext, switch = 0, play = true)
+                TelemetryLog.event("MEDIA_AUTOPLAY", "usb music play trigger=$trigger")
+                return
+            }
+            val controller = mediaControllers.firstOrNull { it.packageName == packageName }
+            val step = nextPlaybackStep(
+                hasSession = controller != null,
+                buffering = controller?.playbackState?.state == PlaybackState.STATE_BUFFERING,
+                mediaButtonSent = mediaButtonSent,
+                openedInPanel = openedInPanel,
+                attempt = attempt,
+                openAttempt = openAttempt,
+            )
+            when (step) {
+                PlaybackStep.WAIT -> Unit
+                PlaybackStep.PLAY -> runCatching { controller?.transportControls?.play() }
+                PlaybackStep.MEDIA_BUTTON -> {
+                    mediaButtonSent = true
+                    sendMediaButtonToPackage(appContext, packageName, KeyEvent.KEYCODE_MEDIA_PLAY)
+                }
+                PlaybackStep.OPEN_IN_PANEL -> {
+                    val blockReason = panelAutomaticRestoreBlockReason(appContext)
+                    if (blockReason == null) {
+                        openedInPanel = true
+                        panelToRestore = PanelApplicationSession.rememberedPackage(appContext)
+                            ?: DashboardPreferences.current(appContext).navigationPackage
+                        TelemetryLog.event(
+                            "MEDIA_AUTOPLAY",
+                            "opening in panel source=$packageName session=${controller != null} " +
+                                "restore=$panelToRestore",
+                        )
+                        withContext(Dispatchers.Main) { launchApplicationInContentArea(appContext, packageName) }
+                    } else {
+                        TelemetryLog.event("MEDIA_AUTOPLAY", "panel open blocked: $blockReason")
+                        runCatching { controller?.transportControls?.play() }
+                    }
+                }
+            }
+            delay(AUTO_PLAY_RETRY_MS)
+        }
+        TelemetryLog.event(
+            "MEDIA_AUTOPLAY",
+            "gave up trigger=$trigger source=$packageName mediaButton=$mediaButtonSent " +
+                "openedInPanel=$openedInPanel playing=${isAnyMediaPlaying()}",
+        )
+        restorePanelAfterAutoPlay(appContext, packageName, panelToRestore)
     }
 
     private suspend fun restorePanelAfterAutoPlay(context: Context, mediaPackage: String, panelPackage: String?) {
@@ -548,6 +675,10 @@ internal object MediaRuntime {
 
     private fun isAnyMediaPlaying(): Boolean = mediaControllers.any {
         it.playbackState?.state == PlaybackState.STATE_PLAYING
+    }
+
+    private fun isMediaPlaying(packageName: String): Boolean = mediaControllers.any {
+        it.packageName == packageName && it.playbackState?.state == PlaybackState.STATE_PLAYING
     }
 
     private fun sendMediaButtonToPackage(context: Context, packageName: String, keyCode: Int) {
@@ -719,7 +850,14 @@ internal object MediaRuntime {
     /** Tras ACC_ON la ROM restaura su tarea y su audio en unos segundos; no pisarla. */
     private const val AUTO_PLAY_START_DELAY_MS = 8_000L
     private const val AUTO_PLAY_RETRY_MS = 2_000L
-    private const val AUTO_PLAY_ATTEMPTS = 14
-    private const val AUTO_PLAY_OPEN_ATTEMPT = 4
-    private const val AUTO_PLAY_DEBOUNCE_MS = 60_000L
+    private const val AUTO_PLAY_ATTEMPTS = 16
+    /** Unos 10 s de margen: antes, Waze aún se está colocando en el panel. */
+    private const val AUTO_PLAY_OPEN_ATTEMPT = 6
+    private const val BUTTON_OPEN_ATTEMPT = 3
+    /** BOOT_COMPLETED llega hasta un minuto después de arrancar el proceso. */
+    private const val AUTO_PLAY_DEBOUNCE_MS = 120_000L
+    private const val SESSION_LOST_DELAY_MS = 4_000L
+    private const val SESSION_LOST_DEBOUNCE_MS = 300_000L
+    private const val TRIGGER_PROCESS_START = "process_start"
+    private const val KEY_AUTO_PLAY_PENDING = "auto_play_pending"
 }

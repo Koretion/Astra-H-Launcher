@@ -5,6 +5,25 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.19 — 2026-12-27
+
+Versión Android: `versionCode 80`, `versionName 0.5.19`.
+
+- Conducción inglesa: ajuste nuevo en Pantalla que pone el navegador a la izquierda y el panel del
+  launcher a la derecha, con sus elementos espejados en posición.
+- Música: al dar el contacto, la reproducción arranca aunque la ROM haya matado el launcher y el
+  aviso de contacto se pierda. Si la app tiene sesión pero ignora el play, se abre en el panel,
+  empieza a sonar y vuelve la app que estaba. El botón de play del launcher hace lo mismo.
+- Música: si la app que sonaba se cierra sola en marcha, se intenta reanudar sin abrirla en el panel.
+- Objetos, personas y semáforos: el ajuste enciende también la visión local, sin la que no hacía
+  nada, y la vista del coche cambia al activarlo.
+- Vista de presión de neumáticos: la actividad y la ventana flotante ya no se disputan la cámara 3D.
+- Límite de velocidad: a velocidad de autovía ya no se toma el de una calle paralela.
+- Temperatura exterior: se lee de la sonda del coche (HS-CAN `0x381`, 10 bits). La trama anterior,
+  `0x445`, daba siempre 21 °C. Se descarta el calor acumulado con el coche parado.
+- Túneles: al perder el GPS dentro de uno, el límite y los carriles continúan siguiendo su trazado
+  en OpenStreetMap con la velocidad del coche, hasta recuperar la posición a la salida.
+
 ## 0.5.18 — 2026-12-20
 
 Versión Android: `versionCode 79`, `versionName 0.5.18`.

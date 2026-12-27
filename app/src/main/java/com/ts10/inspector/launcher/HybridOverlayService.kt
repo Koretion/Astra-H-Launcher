@@ -51,12 +51,14 @@ import com.ts10.inspector.panel.launchConfiguredApplication
 import com.ts10.inspector.phone.AndroidBluetoothPhoneClient
 import com.ts10.inspector.phone.BluetoothCallState
 import com.ts10.inspector.phone.PhoneOverlay
+import com.ts10.inspector.settings.DashboardPreferences
 import com.ts10.inspector.settings.DashboardSettingsOverlay
 import com.ts10.inspector.ui.AstraDashboardTheme
 import com.ts10.inspector.ui.DesignGrid
 import com.ts10.inspector.ui.LauncherLayout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -126,6 +128,7 @@ class HybridOverlayService : LifecycleService(), SavedStateRegistryOwner {
             LauncherRuntime.start(this@HybridOverlayService)
         }
         observeIncomingCalls()
+        observeMirroredLayout()
         runCatching {
             createNotificationChannel()
             startForeground(NOTIFICATION_ID, buildNotification())
@@ -148,6 +151,30 @@ class HybridOverlayService : LifecycleService(), SavedStateRegistryOwner {
                     }
                 }
         }
+    }
+
+    /** Al cambiar de lado se rehace la ventana del panel y se recoloca la app que tenga al lado. */
+    private fun observeMirroredLayout() {
+        lifecycleScope.launch {
+            DashboardPreferences.get(this@HybridOverlayService).state
+                .map { it.mirroredLayout }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    val view = dashboardView ?: return@collect
+                    val params = view.layoutParams as? WindowManager.LayoutParams ?: return@collect
+                    params.x = dashboardWindowX(params.width)
+                    runCatching { windowManager.updateViewLayout(view, params) }
+                        .onFailure { error -> Log.w(TAG, "Unable to move dashboard", error) }
+                    if (chromeMode == LauncherChromeMode.FULL) {
+                        PanelApplicationSession.relocate(this@HybridOverlayService)
+                    }
+                }
+        }
+    }
+
+    private fun dashboardWindowX(panelWidthPx: Int): Int = displayBounds().let { bounds ->
+        if (DashboardPreferences.current(this).mirroredLayout) bounds.right - panelWidthPx else bounds.left
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -286,6 +313,7 @@ class HybridOverlayService : LifecycleService(), SavedStateRegistryOwner {
                 overlayParams(
                     width = panelWidthPx,
                     height = displayBounds.height(),
+                    x = dashboardWindowX(panelWidthPx),
                     touchable = true,
                     placeBelowIme = true,
                     // Anchor to the physical top: SystemUI clips the top edge instead of

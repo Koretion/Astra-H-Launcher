@@ -38,6 +38,7 @@
         { "name": "turn_state", "type": "enum", "byte": 0, "mask": "0xE0", "default": "OFF",
           "values": { "0x20": "LEFT", "0x60": "LEFT", "0x40": "RIGHT", "0x80": "RIGHT" } },
         { "name": "exterior_lights", "type": "flag", "byte": 0, "mask": "0x08" },
+        { "name": "outdoor_temperature_c", "type": "unsigned", "byte": 0, "length": 2, "mask": "0x07FF", "max": 1023, "scale": 0.125, "offset": -40 },
         { "name": "high_beam", "type": "flag", "byte": 4, "mask": "0x80" },
         { "name": "fuel_sender_raw", "type": "unsigned", "byte": 5 }
       ]
@@ -159,7 +160,8 @@
     {
       "bus": "SW", "id": "0x350",
       "signals": [
-        { "name": "front_fog", "type": "flag", "byte": 0, "mask": "0x20" }
+        { "name": "front_fog", "type": "flag", "byte": 0, "mask": "0x20" },
+        { "name": "outdoor_temperature_c", "type": "unsigned", "byte": 1, "length": 2, "mask": "0x07FF", "max": 1023, "scale": 0.125, "offset": -40 }
       ]
     },
     {
@@ -185,12 +187,6 @@
       "bus": "SW", "id": "0x425", "restore": "state", "exactLength": 1,
       "signals": [
         { "name": "ignition_key_index", "type": "unsigned", "byte": 0, "min": 1, "max": 2, "clearWhenInvalid": true }
-      ]
-    },
-    {
-      "bus": "SW", "id": "0x445", "restore": "state",
-      "signals": [
-        { "name": "outdoor_temperature_c", "type": "unsigned", "byte": 1, "scale": 0.5, "offset": -40 }
       ]
     },
     {

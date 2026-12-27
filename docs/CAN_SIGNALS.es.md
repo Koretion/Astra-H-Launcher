@@ -36,6 +36,7 @@ Decodificador: `can/HsCanVehicleDecoder.kt`.
 | `0x280` | `b0..1`, `b2..3`, `b4..5`, `b6..7` | `uint16 × 15/512` km/h | Velocidad de rueda: del. izq., del. dcha., tras. izq., tras. dcha. | Confirmado |
 | `0x380` | `b7 & 0x80` | 1 = puesto | Freno de mano | Confirmado |
 | `0x381` | `b0 & 0xE0` | `0x20`/`0x60` izquierda, `0x40`/`0x80` derecha (flanco/mantenido) | Intermitentes | Confirmado |
+| `0x381` | `b0..1 & 0x03FF` | `valor / 8 − 40` °C; no válida con `b0 & 0x04` | Temperatura exterior (sonda en bruto: marca de más tras aparcar) | Provisional |
 | `0x381` | `b0 & 0x08` | 1 = encendidas | Luces exteriores | Candidato |
 | `0x381` | `b4 & 0x80` | 1 = encendida | Luz larga | Confirmado |
 | `0x381` | `b5` | Byte bruto del aforador (8 bits; `0x5D` lleno, `0xA1` medio, `0xBB` reserva) | Combustible | Provisional |
@@ -77,6 +78,7 @@ Decodificador: `can/SwCanVehicleDecoder.kt`.
 | --- | --- | --- | --- | --- |
 | `0x115` | `b0 & 0x02` (DLC 1) | 1 = pisado | Embrague | Confirmado |
 | `0x115` | `b0` completo | `0x04`/`0x08` parecen contactos de freno redundantes | Contactos de pedal (bruto) | Candidato |
+| `0x145` | `b5 & 0x02` (DLC 8) | 1 = regulando; se apaga al frenar o pisar el embrague | Control de crucero activo | Confirmado |
 | `0x135` | `BC 00 EA A1` / `7C 00 EA A1` (DLC 4) | Pulso de cierre / apertura | Orden del cierre centralizado | Confirmado |
 | `0x160` | `b1 = 0x10` / `0x40` | Abriendo / cerrando, según foros; en este coche solo se ha visto `01 00 9D 14`, una vez por log, y nunca con los interruptores de las puertas | Orden de elevalunas | No observado |
 | `0x175` | `b0 & 0x08` (tirar) o `& 0x20` (empujar) | 1 = activa | Palanca de luz larga | Confirmado |
@@ -89,7 +91,7 @@ Decodificador: `can/SwCanVehicleDecoder.kt`.
 | `0x260` | `b0..2` | `25 43 7F` izq., `3A 43 7F` dcha., `1F 43 7F` emergencia, `00 00 00` apagado | Destellos efectivos | Confirmado |
 | `0x260` | `3A 21 7C` cada ~320 ms | Hiperparpadeo | Fallo del intermitente trasero derecho | Confirmado |
 | `0x305` | `b4 = 0x3B` (`00 00 00 08 3B 51 00`) | Pulsación; el resto de bytes depende de las luces | Botón ESP | Confirmado |
-| `0x305` | `b4 = 0x3A` (`00 00 00 00 3A 51 00`) | Pulsación; falta repetir activar/desactivar | Botón SPORT | Provisional |
+| `0x305` | `b4 = 0x3A` (`00 00 00 00 3A 51 00`) | Estado mientras SPORT está activo (15-dic: 168 s seguidos) | Modo SPORT | Confirmado (15-dic) |
 | `0x305` | `b2 & 0xC0` | `0x00` apagado, `0x40` posición, `0xC0` cruce | Mando giratorio de luces | Confirmado (05-dic) |
 | `0x305` | `b5 & 0x10` | 1 = AUTO | Mando de luces en AUTO | Confirmado (05-dic) |
 | `0x305` | `b2 & 0x20` / `b2 & 0x10` | Pulsación | Botón antiniebla delantero / trasero | Provisional (no se usa) |
@@ -99,7 +101,8 @@ Decodificador: `can/SwCanVehicleDecoder.kt`.
 | `0x370` | `b1 & 0x80` | 1 = encendido | Antiniebla trasero | Confirmado |
 | `0x375` | `b1` | Mismo byte que HS `0x381 b5` | Combustible (respaldo) | Provisional |
 | `0x425` | `b0` (DLC 1), valores `1`/`2` | Índice de llave | Llave de contacto (perfil de conductor) | Confirmado |
-| `0x445` | `b1` | `valor / 2 − 40` °C | Temperatura exterior | Confirmado |
+| `0x350` | `b1..2 & 0x03FF` | `valor / 8 − 40` °C | Temperatura exterior (respaldo de HS `0x381`) | Provisional |
+| `0x445` | `b1` | `valor / 2 − 40` °C | Temperatura exterior según la comunidad. Siempre `0x7A` (21 °C) en 45 capturas de septiembre a diciembre: no se usa | Descartado en este coche |
 | `0x500` | `b1` | `valor / 8` V | Tensión de batería | Confirmado |
 
 ## Candidatos sin usar
@@ -120,6 +123,7 @@ comparten material, así que una coincidencia entre ellas no cuenta como validac
 | SW | `0x108` | Velocidad y RPM |
 | SW | `0x130` | Contador de combustible inyectado (escala según motor) |
 | SW | `0x145` | Refrigerante, `b3 − 40` |
+| HS | `0x300` `b4 & 0xA0` | Control de crucero activo (misma señal que SW `0x145`) |
 | SW | `0x170` | Posición de la llave |
 | SW | `0x235` | Brillo de la iluminación interior |
 | SW | `0x350` `b0 & 0x10` | Marcha atrás |
@@ -138,6 +142,8 @@ capturas son las más útiles:
 - Sensores de aparcamiento.
 - Luces de cruce y de posición por separado.
 - Avisos del cuadro: aceite, líquido de frenos, lavaparabrisas, otras bombillas.
+- Recirculación del aire con climatizador manual: varias pulsaciones con el freno de mano puesto
+  (15-dic) no cambiaron nada en HS, MS ni SW; la pantalla de clima MS `0x6C8` siguió igual.
 
 ## Cómo contribuir una señal
 

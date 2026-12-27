@@ -20,6 +20,12 @@ internal fun projectRoadPosition(
     if (bearingDegrees == null || speedMetersPerSecond <= 0f) return position
     val elapsedMs = (ageMs.coerceAtLeast(0L) + GPS_FILTER_DELAY_MS).coerceAtMost(MAX_PROJECTION_MS)
     val meters = speedMetersPerSecond * elapsedMs / 1_000.0
+    return aheadOnRoad(position, bearingDegrees, meters.toFloat())
+}
+
+/** Punto a [meters] de [position] en el rumbo dado, o la misma posición si no hay rumbo. */
+internal fun aheadOnRoad(position: OsmCoordinate, bearingDegrees: Float?, meters: Float): OsmCoordinate {
+    if (bearingDegrees == null) return position
     val bearing = Math.toRadians(bearingDegrees.toDouble())
     return OsmCoordinate(
         position.latitude + meters * cos(bearing) / 111_320.0,

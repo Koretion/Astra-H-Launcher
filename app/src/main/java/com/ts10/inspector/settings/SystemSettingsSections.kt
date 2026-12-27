@@ -171,6 +171,15 @@ internal fun DisplaySection(layout: LauncherLayout, width: Float, height: Float)
         }
         item {
             ToggleRow(
+                stringResource(R.string.display_right_hand_drive),
+                stringResource(R.string.display_right_hand_drive_hint),
+                settings.mirroredLayout,
+                layout,
+                preferences::setMirroredLayout,
+            )
+        }
+        item {
+            ToggleRow(
                 stringResource(R.string.display_3d_view),
                 stringResource(R.string.display_3d_view_hint),
                 settings.vehicleSceneMode != VehicleSceneMode.TWO_D,

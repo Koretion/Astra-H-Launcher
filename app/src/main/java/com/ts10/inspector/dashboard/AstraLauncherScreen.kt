@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ts10.inspector.launcher.HybridOverlayService
 import com.ts10.inspector.launcher.LauncherActions
@@ -33,6 +34,7 @@ import com.ts10.inspector.settings.DashboardSettingsOverlay
 import com.ts10.inspector.ui.DesignGrid
 import com.ts10.inspector.ui.LauncherLayout
 import com.ts10.inspector.ui.LocalDashboardColors
+import com.ts10.inspector.ui.rememberMirroredLayout
 import kotlin.math.min
 
 @Composable
@@ -142,13 +144,18 @@ fun AstraLauncherScreen(
                     }
                 },
             )
+            val mirrored = rememberMirroredLayout() && !compactTask
             VehiclePanel(
                 actions = interactiveActions,
                 layout = layout,
-                modifier = Modifier.size(
-                    width = layout.dp(DesignGrid.VehiclePanelWidth),
-                    height = layout.dp(DesignGrid.Height),
-                ),
+                modifier = Modifier
+                    .offset(x = if (mirrored) availableWidth - layout.dp(DesignGrid.VehiclePanelWidth) else 0.dp)
+                    .size(
+                        width = layout.dp(DesignGrid.VehiclePanelWidth),
+                        height = layout.dp(DesignGrid.Height),
+                    ),
+                // El panel visible es la ventana del servicio; este queda debajo.
+                drives3d = !overlayAllowed,
             )
             if (!overlayAllowed && !compactTask) {
                 VehicleTopIndicators(
@@ -170,7 +177,10 @@ fun AstraLauncherScreen(
                 // interaction belongs on a draggable divider at this panel boundary.
                 ContentPanel(
                     modifier = Modifier
-                        .offset(x = layout.dp(DesignGrid.VehiclePanelWidth))
+                        .offset(
+                            x = if (mirrored) availableWidth - layout.dp(DesignGrid.Width)
+                            else layout.dp(DesignGrid.VehiclePanelWidth),
+                        )
                         .size(
                             width = layout.dp(DesignGrid.Width - DesignGrid.VehiclePanelWidth),
                             height = layout.dp(DesignGrid.Height),

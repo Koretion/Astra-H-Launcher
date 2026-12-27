@@ -19,6 +19,7 @@ internal data class HsCanVehicleSignals(
     val coolantCelsius: Int? = null,
     val odometerKm: Double? = null,
     val fuelRawByte: Int? = null,
+    val outdoorTemperatureCelsius: Float? = null,
 )
 
 /**
@@ -67,6 +68,7 @@ internal class HsCanVehicleDecoder(profile: VehicleCanProfile = VehicleCanProfil
             coolantCelsius = decoded.int(CanSignals.COOLANT_C, current.coolantCelsius),
             odometerKm = decoded.double(CanSignals.ODOMETER_KM, current.odometerKm),
             fuelRawByte = decoded.int(CanSignals.FUEL_SENDER_RAW, current.fuelRawByte),
+            outdoorTemperatureCelsius = decoded.float(CanSignals.OUTDOOR_TEMPERATURE_C, current.outdoorTemperatureCelsius),
         )
         return signals
     }

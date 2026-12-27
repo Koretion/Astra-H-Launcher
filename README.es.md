@@ -62,7 +62,8 @@ Tomadas en una TS10 real en un Opel Astra H. El mapa está difuminado y el nombr
 ## Qué ofrece
 
 - **Pantalla de inicio híbrida:** panel izquierdo fijo y aplicación Android a la derecha, con
-  restauración tras HOME, Recientes, llamadas y aplicaciones a pantalla completa.
+  restauración tras HOME, Recientes, llamadas y aplicaciones a pantalla completa. La opción de
+  conducción inglesa espeja la distribución.
 - **Vehículo:** velocidad, RPM, temperaturas, batería, puertas, cierre, luces, intermitentes,
   freno de mano, autonomía y consumo, con una vista 3D del coche que refleja su estado.
 - **Clima y multimedia:** climatización de la radio, radio FM, sesiones multimedia de Android y

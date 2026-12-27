@@ -30,7 +30,7 @@ internal fun contentBounds(context: Context): Rect {
             screen.width().toFloat() / DesignGrid.Width,
             screen.height().toFloat() / DesignGrid.Height,
         )
-        return panelLaunchBounds(screen, scale)
+        return panelLaunchBounds(screen, scale, DashboardPreferences.current(context).mirroredLayout)
     }
 
     @Suppress("DEPRECATION")
@@ -45,6 +45,7 @@ internal fun contentBounds(context: Context): Rect {
     return panelLaunchBounds(
         Rect(0, 0, displayMetrics.widthPixels, displayMetrics.heightPixels),
         scale,
+        DashboardPreferences.current(context).mirroredLayout,
     )
 }
 
@@ -54,13 +55,14 @@ internal fun contentBounds(context: Context): Rect {
  * the TS10 and clips its bottom controls. Reserve that row in the requested height; QF then
  * settles the task at y=72..720 while the launcher indicators occupy the row above it.
  */
-internal fun panelLaunchBounds(screen: Rect, scale: Float): Rect {
+internal fun panelLaunchBounds(screen: Rect, scale: Float, mirrored: Boolean = false): Rect {
     val coordinates = panelLaunchCoordinates(
         screenLeft = screen.left,
         screenTop = screen.top,
         screenRight = screen.right,
         screenBottom = screen.bottom,
         scale = scale,
+        mirrored = mirrored,
     )
     return Rect(coordinates[0], coordinates[1], coordinates[2], coordinates[3])
 }
@@ -71,6 +73,7 @@ internal fun panelLaunchCoordinates(
     screenRight: Int,
     screenBottom: Int,
     scale: Float,
+    mirrored: Boolean = false,
 ): List<Int> {
     // Measured from the QF task manager on the 1280x720 unit: a freeform task requested at
     // y=0 is settled at y=72. Scale that firmware inset with the physical display height.
@@ -78,10 +81,11 @@ internal fun panelLaunchCoordinates(
         (screenBottom - screenTop).toFloat() *
             QF_FREEFORM_TOP_INSET_BASE / QF_BASE_DISPLAY_HEIGHT
         ).roundToInt()
+    val vehiclePanelWidth = (DesignGrid.VehiclePanelWidth * scale).roundToInt()
     return listOf(
-        screenLeft + (DesignGrid.VehiclePanelWidth * scale).roundToInt(),
+        if (mirrored) screenLeft else screenLeft + vehiclePanelWidth,
         screenTop,
-        screenRight,
+        if (mirrored) screenRight - vehiclePanelWidth else screenRight,
         (screenBottom - freeformTopInset).coerceAtLeast(screenTop + 1),
     )
 }
@@ -105,6 +109,20 @@ internal object PanelApplicationSession {
 
     fun rememberedPackage(context: Context): String? =
         preferences(context).getString(KEY_LAST_PACKAGE, null)
+
+    /** Recoloca la app del panel cuando cambia de lado; no usa la espera de las restauraciones. */
+    fun relocate(context: Context) {
+        if (panelAutomaticRestoreBlockReason(context) != null) return
+        val preferences = preferences(context)
+        val packageName = preferences.getString(KEY_LAST_PACKAGE, null)
+            ?: DashboardPreferences.current(context).navigationPackage
+        launchApplicationInContentArea(
+            context,
+            packageName,
+            activityClassName = preferences.getString(KEY_LAST_ACTIVITY, null),
+            forceBoundsRepair = true,
+        )
+    }
 
     fun hasLaunchMigration(context: Context, migration: String): Boolean =
         migration in preferences(context).getStringSet(KEY_LAUNCH_MIGRATIONS, emptySet()).orEmpty()
@@ -784,7 +802,8 @@ internal fun panelTaskBoundsMatch(expected: List<Int>, observed: List<Int>): Boo
  */
 internal fun panelWazeTaskBoundsMatch(expected: List<Int>, observed: List<Int>): Boolean {
     if (expected.size != 4 || observed.size != 4) return false
-    val displayScale = expected[2].toFloat() / QF_BASE_DISPLAY_WIDTH
+    // Por el ancho y no por el borde derecho: con el volante a la derecha el panel empieza en 0.
+    val displayScale = (expected[2] - expected[0]).toFloat() / QF_BASE_PANEL_WIDTH
     val qfVerticalOffset = (QF_FREEFORM_TOP_INSET_BASE * displayScale).roundToInt()
     val physicalDisplayBottom = (QF_BASE_DISPLAY_HEIGHT * displayScale).roundToInt()
     val fillsVisiblePanel =
@@ -838,7 +857,7 @@ internal fun shouldBlockPanelRestore(
 
 internal const val WAZE_RECONCILER_MIGRATION = "panel_session_supervisor_v10"
 private const val QF_BASE_DISPLAY_HEIGHT = 720f
-private const val QF_BASE_DISPLAY_WIDTH = 1280f
+private const val QF_BASE_PANEL_WIDTH = 807f
 private const val QF_FREEFORM_TOP_INSET_BASE = 72f
 private const val PANEL_RECONCILE_INITIAL_DELAY_MS = 180L
 private const val PANEL_RECONCILE_POLL_MS = 400L

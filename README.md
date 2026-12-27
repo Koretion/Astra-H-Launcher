@@ -60,7 +60,7 @@ Taken on a real TS10 in an Opel Astra H. The map is blurred and the driver's nam
 ## Features
 
 - **Hybrid home screen:** fixed left panel with an Android app on the right, restored after
-  HOME, Recents, calls and full-screen apps.
+  HOME, Recents, calls and full-screen apps. A right-hand-drive option mirrors the layout.
 - **Vehicle:** speed, RPM, temperatures, battery, doors, locking, lights, indicators, handbrake,
   range and consumption, with a 3D car that mirrors its state.
 - **Climate and media:** the head unit's climate control, FM radio, Android media sessions and

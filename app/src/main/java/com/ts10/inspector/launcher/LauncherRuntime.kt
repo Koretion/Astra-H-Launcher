@@ -99,6 +99,7 @@ object LauncherRuntime {
 
                 ACTION_ACC_OFF -> {
                     TelemetryLog.event("ACC", "off")
+                    MediaRuntime.onAccessoryOff(context)
                     LauncherStore.accessoryOn = false
                     DriverProfilePreferences.get(context.applicationContext).clearRecognizedIgnitionKey()
                     QfDiagnosticsRecorder.updateAccStatus("ACC_OFF")
@@ -206,7 +207,9 @@ object LauncherRuntime {
                         it.copy(
                             weatherCode = weather.code,
                             weatherDetails = weather,
-                            outdoorTemperature = if (LauncherStore.qfOutsideTemperatureReceived) {
+                            outdoorTemperature = if (LauncherStore.qfOutsideTemperatureReceived ||
+                                Esp32CanClient.state.value.let { can -> can.connected && can.outdoorTemperatureCelsius != null }
+                            ) {
                                 it.outdoorTemperature
                             } else {
                                 String.format(Locale.getDefault(), "%.0f\u00b0", weather.temperatureCelsius)
@@ -236,6 +239,7 @@ object LauncherRuntime {
             )
             receiversRegistered = true
             QfDiagnosticsRecorder.addDiagnosticLog("QF receivers registered")
+            MediaRuntime.autoPlayAfterMissedCarStart(context)
         }
         if (!componentCallbacksRegistered) {
             context.applicationContext.registerComponentCallbacks(configurationCallbacks)

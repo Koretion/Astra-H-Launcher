@@ -36,6 +36,7 @@ Decoder: `can/HsCanVehicleDecoder.kt`.
 | `0x280` | `b0..1`, `b2..3`, `b4..5`, `b6..7` | `uint16 × 15/512` km/h | Wheel speed: front left, front right, rear left, rear right | Confirmed |
 | `0x380` | `b7 & 0x80` | 1 = applied | Handbrake | Confirmed |
 | `0x381` | `b0 & 0xE0` | `0x20`/`0x60` left, `0x40`/`0x80` right (edge/held) | Indicators | Confirmed |
+| `0x381` | `b0..1 & 0x03FF` | `value / 8 − 40` °C; invalid when `b0 & 0x04` | Outside temperature (raw sensor: reads high after parking) | Provisional |
 | `0x381` | `b0 & 0x08` | 1 = on | Exterior lights | Candidate |
 | `0x381` | `b4 & 0x80` | 1 = on | High beam | Confirmed |
 | `0x381` | `b5` | Raw fuel sender byte (8 bits; `0x5D` full, `0xA1` half, `0xBB` reserve) | Fuel | Provisional |
@@ -77,6 +78,7 @@ Decoder: `can/SwCanVehicleDecoder.kt`.
 | --- | --- | --- | --- | --- |
 | `0x115` | `b0 & 0x02` (DLC 1) | 1 = pressed | Clutch | Confirmed |
 | `0x115` | Whole `b0` | `0x04`/`0x08` look like redundant brake contacts | Pedal contacts (raw) | Candidate |
+| `0x145` | `b5 & 0x02` (DLC 8) | 1 = regulating; clears on brake or clutch | Cruise control active | Confirmed |
 | `0x135` | `BC 00 EA A1` / `7C 00 EA A1` (DLC 4) | Lock / unlock pulse | Central locking command | Confirmed |
 | `0x160` | `b1 = 0x10` / `0x40` | Opening / closing, according to forums; this car has only ever sent `01 00 9D 14`, once per log, and never with the door switches | Power window command | Not observed |
 | `0x175` | `b0 & 0x08` (pull) or `& 0x20` (push) | 1 = active | High beam stalk | Confirmed |
@@ -89,7 +91,7 @@ Decoder: `can/SwCanVehicleDecoder.kt`.
 | `0x260` | `b0..2` | `25 43 7F` left, `3A 43 7F` right, `1F 43 7F` hazard, `00 00 00` off | Actual indicator flashes | Confirmed |
 | `0x260` | `3A 21 7C` every ~320 ms | Hyperflash | Right rear indicator failure | Confirmed |
 | `0x305` | `b4 = 0x3B` (`00 00 00 08 3B 51 00`) | Press; the other bytes depend on the lights | ESP button | Confirmed |
-| `0x305` | `b4 = 0x3A` (`00 00 00 00 3A 51 00`) | Press; on/off test still to be repeated | SPORT button | Provisional |
+| `0x305` | `b4 = 0x3A` (`00 00 00 00 3A 51 00`) | Held while SPORT is active (Dec 15: 168 s in a row) | SPORT mode | Confirmed (Dec 15) |
 | `0x305` | `b2 & 0xC0` | `0x00` off, `0x40` position, `0xC0` dipped | Rotary light switch | Confirmed (Dec 5) |
 | `0x305` | `b5 & 0x10` | 1 = AUTO | Light switch in AUTO | Confirmed (Dec 5) |
 | `0x305` | `b2 & 0x20` / `b2 & 0x10` | Press | Front / rear fog light button | Provisional (unused) |
@@ -99,7 +101,8 @@ Decoder: `can/SwCanVehicleDecoder.kt`.
 | `0x370` | `b1 & 0x80` | 1 = on | Rear fog light | Confirmed |
 | `0x375` | `b1` | Same byte as HS `0x381 b5` | Fuel (fallback) | Provisional |
 | `0x425` | `b0` (DLC 1), values `1`/`2` | Key index | Ignition key (driver profile) | Confirmed |
-| `0x445` | `b1` | `value / 2 − 40` °C | Outside temperature | Confirmed |
+| `0x350` | `b1..2 & 0x03FF` | `value / 8 − 40` °C | Outside temperature (fallback for HS `0x381`) | Provisional |
+| `0x445` | `b1` | `value / 2 − 40` °C | Community outside temperature. Always `0x7A` (21 °C) in 45 captures from September to December: not used | Discarded on this car |
 | `0x500` | `b1` | `value / 8` V | Battery voltage | Confirmed |
 
 ## Unused candidates
@@ -120,6 +123,7 @@ share material, so agreement between them does not count as validation.
 | SW | `0x108` | Speed and RPM |
 | SW | `0x130` | Injected fuel counter (scale depends on the engine) |
 | SW | `0x145` | Coolant, `b3 − 40` |
+| HS | `0x300` `b4 & 0xA0` | Cruise control active (same signal as SW `0x145`) |
 | SW | `0x170` | Key position |
 | SW | `0x235` | Interior lighting brightness |
 | SW | `0x350` `b0 & 0x10` | Reverse gear |
@@ -138,6 +142,8 @@ the most useful:
 - Parking sensors.
 - Dipped beam and side lights separately.
 - Cluster warnings: oil, brake fluid, washer fluid, other bulbs.
+- Air recirculation with manual climate control: several presses with the handbrake on (Dec 15)
+  changed nothing on HS, MS or SW; the MS `0x6C8` climate display stayed the same.
 
 ## How to contribute a signal
 

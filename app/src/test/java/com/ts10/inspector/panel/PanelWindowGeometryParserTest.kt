@@ -26,6 +26,20 @@ class PanelWindowGeometryParserTest {
     }
 
     @Test
+    fun `mirrored layout places the panel on the left with the same size`() {
+        assertEquals(
+            listOf(0, 0, 807, 648),
+            panelLaunchCoordinates(0, 0, 1280, 720, 720f / DesignGrid.Height, mirrored = true),
+        )
+        assertTrue(
+            panelWazeTaskBoundsMatch(
+                expected = listOf(0, 43, 807, 648),
+                observed = listOf(0, 115, 807, 720),
+            ),
+        )
+    }
+
+    @Test
     fun `accepts Waze settled across the full visible panel height`() {
         assertTrue(
             panelWazeTaskBoundsMatch(

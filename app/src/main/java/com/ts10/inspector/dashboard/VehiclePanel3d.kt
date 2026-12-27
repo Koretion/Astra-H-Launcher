@@ -32,7 +32,6 @@ import com.ts10.inspector.environment.RoadLineStyle
 import com.ts10.inspector.launcher.LauncherRuntime
 import com.ts10.inspector.launcher.LauncherState
 import com.ts10.inspector.settings.DashboardDrivingZoomMode
-import com.ts10.inspector.settings.LocalVisionMode
 import com.ts10.inspector.ui.LauncherLayout
 import com.ts10.inspector.vehicle.VehicleSignalHub
 import com.ts10.inspector.vehicle.VehicleSignals
@@ -98,6 +97,7 @@ internal fun Vehicle3dSceneFeeder(
     topView: Boolean,
     focus: VehicleSceneFocus,
     drivingZoomMode: DashboardDrivingZoomMode,
+    trafficDetection: Boolean,
 ) {
     val launcherState by LauncherRuntime.state.collectAsStateWithLifecycle()
     val signals by VehicleSignalHub.state.collectAsStateWithLifecycle()
@@ -180,10 +180,7 @@ internal fun Vehicle3dSceneFeeder(
             twoWay = twoWay,
         ).let { if (demo) it else nearestAhead(it) },
         // Ajuste configurado, no la velocidad: el encuadre no debe saltar al cruzar 10 km/h.
-        trafficDetection = demo || (
-            isForwardCameraPosition(cameraState.selectedPosition) &&
-                LocalVisionPipeline.objectsEnabled && LocalVisionPipeline.mode == LocalVisionMode.ACTIVE
-            ),
+        trafficDetection = demo || (trafficDetection && isForwardCameraPosition(cameraState.selectedPosition)),
     )
     val visible = LocalDashboardVisible.current
     // Con el panel oculto no se renderiza; al mostrarlo se envia el estado actual.

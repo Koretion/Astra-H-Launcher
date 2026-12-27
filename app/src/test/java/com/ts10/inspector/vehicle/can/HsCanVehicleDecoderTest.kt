@@ -54,6 +54,17 @@ class HsCanVehicleDecoderTest {
     }
 
     @Test
+    fun `decodes the ten bit outside sensor and ignores the start-up frame`() {
+        // Capturas del 23/12 (15 C en la calle) y de septiembre.
+        decoder.accept(frame(0x381, 0x81, 0xC5, 0x07, 0xFF, 0x12, 0xA8, 0, 4))
+        assertEquals(16.625f, decoder.signals.outdoorTemperatureCelsius!!, 0.001f)
+        decoder.accept(frame(0x381, 0x02, 0x18, 0x07, 0xFF, 0x22, 0xBA, 0, 4))
+        assertEquals(27f, decoder.signals.outdoorTemperatureCelsius!!, 0.001f)
+        decoder.accept(frame(0x381, 0x15, 0x40, 0, 0, 0, 0, 0, 0))
+        assertEquals(27f, decoder.signals.outdoorTemperatureCelsius!!, 0.001f)
+    }
+
+    @Test
     fun `decodes isolated handbrake bit`() {
         decoder.accept(frame(0x380, 0xE0, 0xB6, 0x7A, 0, 0, 0xFB, 0, 0x80))
         assertEquals(true, decoder.signals.handbrake)

@@ -1,6 +1,19 @@
 package com.ts10.inspector.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ts10.inspector.settings.DashboardPreferences
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -47,13 +60,44 @@ internal data class RightPanelModalFrame(
  * [windowWidth] y [windowHeight] son el tamaño real de la ventana en unidades de diseño: la
  * ventana empieza bajo la barra de estado y la pantalla suele ser más ancha que [DesignGrid.Width]
  * (1280 x 720 son 834 unidades), así que no se pueden deducir de la cuadrícula.
+ *
+ * Con [mirrored] (volante a la derecha) la zona de aplicaciones es la izquierda.
  */
-internal fun rightPanelModalFrame(windowWidth: Float, windowHeight: Float): RightPanelModalFrame = RightPanelModalFrame(
-    x = DesignGrid.RightPanelModalLeft,
+internal fun rightPanelModalFrame(
+    windowWidth: Float,
+    windowHeight: Float,
+    mirrored: Boolean = false,
+): RightPanelModalFrame = RightPanelModalFrame(
+    x = if (mirrored) DesignGrid.RightPanelModalMargin else DesignGrid.RightPanelModalLeft,
     y = DesignGrid.RightPanelModalMargin,
     width = windowWidth - DesignGrid.RightPanelModalLeft - DesignGrid.RightPanelModalMargin,
     height = windowHeight - DesignGrid.RightPanelModalMargin * 2f,
 )
+
+/** Ajuste de volante a la derecha; al cambiarlo se recompone lo que dependa de él. */
+@Composable
+internal fun rememberMirroredLayout(): Boolean {
+    val settings by DashboardPreferences.get(LocalContext.current).state.collectAsStateWithLifecycle()
+    return settings.mirroredLayout
+}
+
+/**
+ * Refleja la posición de los elementos del panel sin tocar su dibujo: en RTL, `offset` y las
+ * alineaciones cuentan desde la derecha. Los textos siguen de izquierda a derecha.
+ */
+@Composable
+internal fun MirroredPositions(mirrored: Boolean, content: @Composable () -> Unit) {
+    if (!mirrored) {
+        content()
+        return
+    }
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalTextStyle provides LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+    ) {
+        Box(Modifier.fillMaxSize()) { content() }
+    }
+}
 
 internal fun modalCornerShape(layout: LauncherLayout) =
     RoundedCornerShape(layout.dp(18))

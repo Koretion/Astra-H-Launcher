@@ -155,6 +155,8 @@
     <string name="conn_tyres">Opony</string>
     <string name="conn_tpms_usb_detected">Wykryto TPMS USB</string>
     <string name="conn_hint">Dotknij GMLAN-USB lub OBD2, aby wyszukać i wybrać urządzenie.</string>
+    <string name="display_right_hand_drive">Kierownica po prawej</string>
+    <string name="display_right_hand_drive_hint">Panel launchera po prawej, nawigacja po lewej</string>
     <string name="display_3d_view">Widok 3D</string>
     <string name="display_3d_view_hint">Animowany samochód 3D na postoju i w ruchu; WYŁ. lub błąd pokazuje widok 2D</string>
     <string name="display_online_weather">Pogoda online</string>

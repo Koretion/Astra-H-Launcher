@@ -35,6 +35,7 @@ import com.ts10.inspector.ui.DashboardAssetIcon
 import com.ts10.inspector.ui.LauncherLayout
 import com.ts10.inspector.ui.LocalDashboardColors
 import com.ts10.inspector.ui.modalCornerShape
+import com.ts10.inspector.ui.rememberMirroredLayout
 import com.ts10.inspector.ui.rightPanelModalFrame
 
 @Composable
@@ -55,7 +56,7 @@ internal fun DriverProfileOverlay(
             .clickable(onClick = onDismiss),
     ) {
         // La ventana empieza bajo la barra de estado: el marco usa su altura real.
-        val frame = rightPanelModalFrame(maxWidth.value / layout.scale, maxHeight.value / layout.scale)
+        val frame = rightPanelModalFrame(maxWidth.value / layout.scale, maxHeight.value / layout.scale, rememberMirroredLayout())
         Column(
             modifier = Modifier
                 .offset(layout.dp(frame.x), layout.dp(frame.y))

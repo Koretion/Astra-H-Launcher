@@ -66,6 +66,7 @@ import com.ts10.inspector.settings.DashboardVehicleColorMode
 import com.ts10.inspector.settings.sceneScaleForMotion
 import com.ts10.inspector.ui.DashboardColors
 import com.ts10.inspector.ui.LauncherLayout
+import com.ts10.inspector.ui.MirroredPositions
 import com.ts10.inspector.vehicle.VehicleSignalHub
 import com.ts10.inspector.vehicle.manualGearLabel
 import com.ts10.inspector.vehicle.fuel.distanceMeters
@@ -93,6 +94,7 @@ internal fun RuntimeVehicleView(
     vehicleColorMode: DashboardVehicleColorMode,
     drivingZoomMode: DashboardDrivingZoomMode,
     vehicleSceneMode: VehicleSceneMode,
+    mirrored: Boolean,
 ) {
     val state by LauncherRuntime.vehicleVisualState.collectAsStateWithLifecycle()
     val signals by VehicleSignalHub.state.collectAsStateWithLifecycle()
@@ -144,29 +146,30 @@ internal fun RuntimeVehicleView(
             drivingZoomMode,
         )
     }
-    SteeringWheelIndicator(
-        steeringAngleDegrees = steeringAngle,
-        layout = layout,
-        foreground = colors.primary,
-    )
-    GearPatternIndicator(
-        label = manualGearLabel(
-            engineRpm = signals.engineRpm?.value,
-            speedKmh = signals.busSpeedKmh?.value,
-            clutchPressed = signals.clutchPressed,
-            reverse = signals.reverse,
-        ),
-        hasData = signals.engineRpm != null || signals.reverse == true,
-        layout = layout,
-        foreground = colors.primary,
-    )
-    if (signals.cruiseActive == true) CruiseControlIndicator(layout, colors.dark)
+    MirroredPositions(mirrored) {
+        SteeringWheelIndicator(
+            steeringAngleDegrees = steeringAngle,
+            layout = layout,
+            foreground = colors.primary,
+        )
+        GearPatternIndicator(
+            label = manualGearLabel(
+                engineRpm = signals.engineRpm?.value,
+                speedKmh = signals.busSpeedKmh?.value,
+                clutchPressed = signals.clutchPressed,
+                reverse = signals.reverse,
+            ),
+            hasData = signals.engineRpm != null || signals.reverse == true,
+            layout = layout,
+            foreground = colors.primary,
+        )
+        if (signals.cruiseActive == true) CruiseControlIndicator(layout, colors.dark)
+    }
 }
 
 /** A confirmed traffic light always occupies the same dashboard position, independent of zoom. */
 @Composable
 internal fun RuntimeTrafficLightIndicator(layout: LauncherLayout) {
-    if (!LocalVisionPipeline.objectsEnabled) return
     val cameraState by GrabadoraHdCameraClient.state.collectAsStateWithLifecycle()
     val vision by LocalVisionObjectDetector.state.collectAsStateWithLifecycle()
     val launcherState by LauncherRuntime.state.collectAsStateWithLifecycle()

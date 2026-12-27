@@ -273,10 +273,12 @@ internal object LocationRuntime {
                     )
                 }
                 if (movingByCan && silentFor >= LOCATION_MOVING_CONTEXT_CLEAR_MS) {
-                    OsmRoadContextProvider.onLocationUnavailable()
-                    LauncherStore.state.update { it.copy(speedLimitKmh = null) }
+                    if (OsmRoadContextProvider.onLocationUnavailable()) {
+                        LauncherStore.state.update { it.copy(speedLimitKmh = null) }
+                    }
                 }
-                if (stale) {
+                // En un túnel el silencio es normal y reiniciar el GPS retrasaría la posición al salir.
+                if (stale && !OsmRoadContextProvider.inTunnel) {
                     QfDiagnosticsRecorder.addDiagnosticLog(
                         "GPS silent for ${silentFor}ms; movingByCan=$movingByCan; " +
                             "registering the provider again",

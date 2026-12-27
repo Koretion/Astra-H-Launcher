@@ -1,5 +1,8 @@
 package com.ts10.inspector.environment
 
+import com.ts10.inspector.launcher.LauncherStore
+import com.ts10.inspector.diagnostics.TelemetryLog
+import kotlinx.coroutines.delay
 import com.ts10.inspector.ui.uiText
 import com.ts10.inspector.ui.fail
 import com.ts10.inspector.ui.UiText
@@ -122,7 +125,15 @@ internal object OsmRoadContextProvider {
     private const val KEY_COUNTRY = "country"
     // 4: la respuesta incluye los nodos con señal. 5: y el país.
     private const val CACHE_SCHEMA = 5
-    private const val OSM_FALLBACK_RADIUS_METERS = 120
+    private const val OSM_FALLBACK_RADIUS_METERS = 160
+    private const val OSM_FALLBACK_LOOKAHEAD_S = 6f
+    private const val OSM_FALLBACK_MAX_AHEAD_M = 120f
+    private const val TUNNEL_RADIUS_METERS = 2_000
+    private const val TUNNEL_REFRESH_METERS = 1_000f
+    private const val TUNNEL_QUERY_INTERVAL_MS = 30_000L
+    private const val TUNNEL_TICK_MS = 1_000L
+    /** Sin posición válida durante este tiempo se empieza a avanzar por la geometría. */
+    private const val TUNNEL_START_MS = 3_000L
     private const val MAX_RESPONSE_CHARS = 8 * 1024 * 1024
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -138,7 +149,23 @@ internal object OsmRoadContextProvider {
     private var lastQueryElapsedMs = -MIN_QUERY_INTERVAL_MS
     private var queryJob: Job? = null
     private var lastMatchedWayId: Long? = null
+    /** Copia propia: la caché nueva puede no traer ya la vía por la que se circulaba. */
+    private var lastMatchedWay: OsmRoadWay? = null
     private var latestRoadLocation: Location? = null
+    private var tunnelWays: List<OsmRoadWay> = emptyList()
+    private var tunnelCenter: Location? = null
+    private var tunnelQueryJob: Job? = null
+    private var lastTunnelQueryElapsedMs = -TUNNEL_QUERY_INTERVAL_MS
+    private var tunnelTrackingJob: Job? = null
+    /** Vía, rumbo y metros recorridos desde la última posición válida. */
+    private var anchorWay: OsmRoadWay? = null
+    private var anchorBearing: Float? = null
+    private var metersSinceFix = 0.0
+    private var travelUpdatedElapsedMs = 0L
+
+    /** Se avanza por la geometría de un túnel, sin GPS. */
+    @Volatile var inTunnel = false
+        private set
     private var lastMatchElapsedMs = 0L
     private var nextOverpassUrlIndex = 0
     private var cacheRestoreStarted = false
@@ -182,10 +209,106 @@ internal object OsmRoadContextProvider {
         val match = matchAt(snapshot, now)
         val moved = cacheCenter?.distanceTo(snapshot) ?: Float.MAX_VALUE
         publishMatch(match, now)
+        anchorAt(snapshot, match)
+        refreshTunnels(snapshot, now)
         val needsRefresh = cachedWays.isEmpty() || moved >= REFRESH_DISTANCE_METERS || match == null
         if (needsRefresh && queryJob?.isActive != true && now - lastQueryElapsedMs >= MIN_QUERY_INTERVAL_MS) {
             lastQueryElapsedMs = now
             queryJob = scope.launch { refresh(snapshot) }
+        }
+    }
+
+    private fun knownWays(): List<OsmRoadWay> =
+        if (tunnelWays.isEmpty()) cachedWays else (cachedWays + tunnelWays).distinctBy { it.id }
+
+    private fun anchorAt(location: Location, match: OsmRoadContext?) {
+        if (inTunnel) TelemetryLog.event("OSM_TUNNEL", "gps back after ${metersSinceFix.toInt()} m way=${match?.wayId}")
+        inTunnel = false
+        anchorWay = match?.let { road -> cachedWays.firstOrNull { it.id == road.wayId } } ?: lastMatchedWay
+        anchorBearing = heldBearing.resolve(null, OsmCoordinate(location.latitude, location.longitude))
+        metersSinceFix = 0.0
+        travelUpdatedElapsedMs = location.elapsedRealtimeNanos / 1_000_000
+        if (tunnelTrackingJob?.isActive == true) return
+        tunnelTrackingJob = scope.launch {
+            while (followTunnelTick()) delay(TUNNEL_TICK_MS)
+        }
+    }
+
+    @Synchronized
+    private fun followTunnelTick(): Boolean {
+        val fix = latestRoadLocation ?: return false
+        val now = SystemClock.elapsedRealtime()
+        if (now - fix.elapsedRealtimeNanos / 1_000_000 >= TUNNEL_START_MS) followTunnel(fix, now)
+        return true
+    }
+
+    /** Sin GPS, sigue la carretera con la velocidad del coche. False si no hay un túnel que lo explique. */
+    private fun followTunnel(fix: Location, now: Long): Boolean {
+        val speedKmh = LauncherStore.state.value.speedKmh
+        metersSinceFix += speedKmh / 3.6 * (now - travelUpdatedElapsedMs).coerceAtLeast(0L) / 1_000.0
+        travelUpdatedElapsedMs = now
+        val way = anchorWay ?: return false
+        val bearing = anchorBearing ?: return false
+        val ways = knownWays()
+        val travel = travelAlongRoad(ways, way, OsmCoordinate(fix.latitude, fix.longitude), bearing, metersSinceFix)
+            ?.takeIf { it.nearTunnel }
+        val road = travel?.let {
+            matchOsmRoad(
+                ways = ways,
+                latitude = it.position.latitude,
+                longitude = it.position.longitude,
+                bearingDegrees = it.bearing,
+                previousWayId = it.way.id,
+                maxDistanceMeters = MAX_MATCH_DISTANCE_METERS,
+                nodes = cachedNodes,
+                speedKmh = speedKmh.toFloat(),
+                lastWay = it.way,
+            )
+        }
+        if (road == null) {
+            if (inTunnel) TelemetryLog.event("OSM_TUNNEL", "lost after ${metersSinceFix.toInt()} m")
+            inTunnel = false
+            return false
+        }
+        if (!inTunnel) TelemetryLog.event("OSM_TUNNEL", "no gps, following way=${road.wayId} at ${metersSinceFix.toInt()} m")
+        inTunnel = true
+        val previous = mutableState.value.road
+        publishMatch(
+            road.copy(
+                // Un túnel sin límite en OSM conserva el de la vía por la que se entró.
+                maxSpeedKmh = road.maxSpeedKmh ?: previous?.takeIf { it.highway == road.highway }?.maxSpeedKmh,
+                upcoming = road.upcoming?.let {
+                    it.copy(distanceMeters = it.distanceMeters - roadFeatureLeadMeters(it.kind), measuredAtMs = now)
+                },
+            ),
+            now,
+        )
+        return true
+    }
+
+    private fun refreshTunnels(location: Location, now: Long) {
+        val moved = tunnelCenter?.distanceTo(location) ?: Float.MAX_VALUE
+        if (moved < TUNNEL_REFRESH_METERS || tunnelQueryJob?.isActive == true ||
+            now - lastTunnelQueryElapsedMs < TUNNEL_QUERY_INTERVAL_MS
+        ) {
+            return
+        }
+        lastTunnelQueryElapsedMs = now
+        val url = OVERPASS_URLS[nextOverpassUrlIndex % OVERPASS_URLS.size]
+        tunnelQueryJob = scope.launch {
+            val query = buildOsmTunnelQuery(location.latitude, location.longitude, TUNNEL_RADIUS_METERS)
+            runCatching {
+                parseOsmRoadResponse(requestWaysFrom(url, "data=" + URLEncoder.encode(query, Charsets.UTF_8.name())))
+            }.onSuccess { ways ->
+                synchronized(this@OsmRoadContextProvider) {
+                    tunnelWays = ways
+                    tunnelCenter = Location(location)
+                }
+            }.onFailure { error ->
+                // Se pasa al siguiente espejo: el próximo intento no debe repetir el que ha fallado.
+                synchronized(this@OsmRoadContextProvider) { nextOverpassUrlIndex++ }
+                TelemetryLog.event("OSM_TUNNEL", "query failed: ${error.javaClass.simpleName}")
+            }
         }
     }
 
@@ -204,6 +327,8 @@ internal object OsmRoadContextProvider {
             previousWayId = lastMatchedWayId,
             maxDistanceMeters = MAX_MATCH_DISTANCE_METERS,
             nodes = cachedNodes,
+            speedKmh = location.speed * 3.6f,
+            lastWay = lastMatchedWay,
         ) ?: return null
         return road.copy(upcoming = road.upcoming?.let {
             it.copy(
@@ -215,6 +340,7 @@ internal object OsmRoadContextProvider {
 
     @Synchronized
     fun clear() {
+        inTunnel = false
         heldBearing.reset()
         latestRoadLocation = null
         stabilizer.reset()
@@ -223,14 +349,19 @@ internal object OsmRoadContextProvider {
         publish(null, UiText.of(R.string.osm_stopped))
     }
 
+    /** False si se está en un túnel y la carretera se mantiene. */
     @Synchronized
-    fun onLocationUnavailable() {
+    fun onLocationUnavailable(): Boolean {
+        val fix = latestRoadLocation
+        if (fix != null && followTunnel(fix, SystemClock.elapsedRealtime())) return false
+        inTunnel = false
         heldBearing.reset()
         latestRoadLocation = null
         stabilizer.reset()
         lastMatchedWayId = null
         lastMatchElapsedMs = 0L
         publish(null, UiText.of(R.string.osm_no_gps))
+        return true
     }
 
     private fun refresh(location: Location) {
@@ -240,7 +371,7 @@ internal object OsmRoadContextProvider {
             lastQueryElapsedMs = SystemClock.elapsedRealtime(),
         )
         runCatching {
-            val envelope = requestWays(location.latitude, location.longitude)
+            val envelope = requestWays(location)
             val ways = envelope.ways
             if (ways.isEmpty()) fail(R.string.osm_no_ways)
             synchronized(this) {
@@ -298,7 +429,13 @@ internal object OsmRoadContextProvider {
     }
 
     private fun publish(road: OsmRoadContext?, status: UiText) {
-        if (road != null) lastMatchedWayId = road.wayId
+        if (road == null) {
+            lastMatchedWayId = null
+            lastMatchedWay = null
+        } else if (road.wayId != lastMatchedWay?.id) {
+            lastMatchedWayId = road.wayId
+            lastMatchedWay = knownWays().firstOrNull { it.id == road.wayId }
+        }
         val previous = mutableState.value.road
         mutableState.value = mutableState.value.copy(road = road, status = status)
         val relevantChange = previous?.wayId != road?.wayId ||
@@ -309,7 +446,9 @@ internal object OsmRoadContextProvider {
         if (relevantChange) onRoadChanged?.invoke(road)
     }
 
-    private fun requestWays(latitude: Double, longitude: Double): RoadEnvelope {
+    private fun requestWays(location: Location): RoadEnvelope {
+        val latitude = location.latitude
+        val longitude = location.longitude
         val query = buildOsmRoadQuery(
             latitude,
             longitude,
@@ -333,7 +472,14 @@ internal object OsmRoadContextProvider {
             }
         }
         val overpassError = overpass.exceptionOrNull()?.uiText() ?: UiText.of(R.string.osm_no_ways_response)
-        val xml = requestOsmMapApi(latitude, longitude, OSM_FALLBACK_RADIUS_METERS)
+        // El recuadro es pequeño y se consulta como mucho cada 20 s: en autovía se centra por delante
+        // para no salirse de él antes de la siguiente consulta.
+        val ahead = aheadOnRoad(
+            OsmCoordinate(latitude, longitude),
+            location.bearing.takeIf { location.hasBearing() },
+            (location.speed * OSM_FALLBACK_LOOKAHEAD_S).coerceAtMost(OSM_FALLBACK_MAX_AHEAD_M),
+        )
+        val xml = requestOsmMapApi(ahead.latitude, ahead.longitude, OSM_FALLBACK_RADIUS_METERS)
         val ways = parseOsmMapResponse(xml)
         val nodes = parseOsmMapNodes(xml)
         return RoadEnvelope(
@@ -609,6 +755,9 @@ internal fun matchOsmRoad(
     previousWayId: Long?,
     maxDistanceMeters: Double,
     nodes: List<OsmRoadNode> = emptyList(),
+    speedKmh: Float = 0f,
+    /** La vía anterior, por si [ways] ya no la incluye. */
+    lastWay: OsmRoadWay? = null,
 ): OsmRoadContext? {
     data class Candidate(
         val way: OsmRoadWay,
@@ -624,7 +773,7 @@ internal fun matchOsmRoad(
         return parseMaxSpeedKmh(way.tags["maxspeed:$direction"] ?: way.tags["maxspeed"])
     }
 
-    val previousWay = previousWayId?.let { id -> ways.firstOrNull { it.id == id } }
+    val previousWay = previousWayId?.let { id -> ways.firstOrNull { it.id == id } ?: lastWay?.takeIf { it.id == id } }
 
     /** La vía anterior, otro tramo de la misma carretera o uno que empieza donde acaba aquella. */
     fun continuityBonus(way: OsmRoadWay): Double {
@@ -641,6 +790,14 @@ internal fun matchOsmRoad(
     }
 
     val candidates = ways.mapNotNull { way ->
+        val highway = way.tags["highway"]
+        // El 23/12, a 85 km/h por la MA-20 y sin su tramo en la caché, se tomó el 50 de una calle paralela.
+        if (speedKmh >= NO_STREET_SPEED_KMH && highway in SLOW_STREET_CLASSES) return@mapNotNull null
+        if (speedKmh >= NO_JUMP_SPEED_KMH && previousWay != null && previousWay.tags["highway"] in MOTORWAY_CLASSES &&
+            highway !in MOTORWAY_CLASSES && !connects(previousWay, way)
+        ) {
+            return@mapNotNull null
+        }
         val nearest = nearestSegment(way.geometry, latitude, longitude) ?: return@mapNotNull null
         if (nearest.distanceMeters > maxDistanceMeters) return@mapNotNull null
         val headingDifference = bearingDegrees?.let { angularDifference(it.toDouble(), nearest.bearingDegrees) }
@@ -734,7 +891,10 @@ private const val TOUCH_METERS = 6.0
 /** De una autovía o su enlace no se pasa a una calle que no toca: es una calle paralela o un cruce a otro nivel. */
 private fun isUnreachableFromMotorway(previous: OsmRoadWay, next: OsmRoadWay): Boolean =
     previous.tags["highway"] in MOTORWAY_CLASSES && next.tags["highway"] in STREET_CLASSES &&
-        !endTouchesWay(previous.geometry, next.geometry) && !endTouchesWay(next.geometry, previous.geometry)
+        !connects(previous, next)
+
+private fun connects(first: OsmRoadWay, second: OsmRoadWay): Boolean =
+    endTouchesWay(first.geometry, second.geometry) || endTouchesWay(second.geometry, first.geometry)
 
 private fun endTouchesWay(ends: List<OsmCoordinate>, way: List<OsmCoordinate>): Boolean =
     ends.isNotEmpty() && listOf(ends.first(), ends.last()).any { end ->
@@ -742,6 +902,11 @@ private fun endTouchesWay(ends: List<OsmCoordinate>, way: List<OsmCoordinate>): 
     }
 
 private const val UNREACHABLE_STREET_PENALTY = 25.0
+/** A esta velocidad no se circula por una calle residencial. */
+private const val NO_STREET_SPEED_KMH = 70f
+/** A esta velocidad no se pasa de una autovía a otra vía que no la toca. */
+private const val NO_JUMP_SPEED_KMH = 60f
+private val SLOW_STREET_CLASSES = setOf("residential", "living_street", "service", "track")
 private val MOTORWAY_CLASSES = setOf("motorway", "motorway_link")
 private val STREET_CLASSES = setOf("residential", "living_street", "unclassified", "service", "track")
 
@@ -830,13 +995,13 @@ internal class OsmRoadStabilizer {
 internal fun isUsableRoadFix(accuracyMeters: Float?, ageMs: Long): Boolean =
     accuracyMeters != null && accuracyMeters.isFinite() && accuracyMeters in 0f..40f && ageMs in 0..15_000
 
-private data class NearestSegment(
+internal data class NearestSegment(
     val distanceMeters: Double,
     val bearingDegrees: Double,
     val segmentIndex: Int,
 )
 
-private fun nearestSegment(
+internal fun nearestSegment(
     geometry: List<OsmCoordinate>,
     latitude: Double,
     longitude: Double,
@@ -1044,11 +1209,11 @@ private fun highwayMatchPenalty(highway: String?): Double = when (highway) {
     else -> 5.0
 }
 
-private fun angularDifference(first: Double, second: Double): Double {
+internal fun angularDifference(first: Double, second: Double): Double {
     val difference = abs(normalizeBearing(first) - normalizeBearing(second))
     return min(difference, 360.0 - difference)
 }
 
 private fun normalizeBearing(value: Double): Double = (value % 360.0 + 360.0) % 360.0
 
-private fun formatCoordinate(value: Double): String = String.format(Locale.US, "%.7f", value)
+internal fun formatCoordinate(value: Double): String = String.format(Locale.US, "%.7f", value)
