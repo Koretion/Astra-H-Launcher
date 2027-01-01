@@ -351,6 +351,7 @@
     <string name="trips_distance">AFSTAND</string>
     <string name="trips_average">GEMIDDELD</string>
     <string name="trips_consumption">VERBRUIK</string>
+    <string name="trips_cost">KOSTEN</string>
     <string name="trips_back">‹ TERUG NAAR GESCHIEDENIS</string>
     <string name="trips_driver">Bestuurder: %1$s</string>
     <string name="trips_average_speed">GEMIDDELDE SNELHEID</string>
@@ -847,6 +848,7 @@
     <string name="fuelsrc_unconfirmed">Geen bevestigd niveau</string>
     <string name="fuelsrc_saved">Opgeslagen</string>
     <string name="fuelsrc_hs">GMLAN-USB %1$s · geschat</string>
+    <string name="fuelsrc_counter">Injectieteller</string>
     <string name="fuelsrc_distance">Kilometerteller en verbruik · tankvlotter inconsistent</string>
     <string name="fuelsrc_refuel">Geregistreerde tankbeurt · geschat</string>
     <string name="comfort_outside_source">QF / weer</string>
@@ -1075,4 +1077,20 @@
     <string name="settings_search_hint">Zoeken in instellingen</string>
     <string name="settings_search_results">%1$d resultaten</string>
     <string name="settings_search_empty">Niets in de instellingen komt overeen met \"%1$s\"</string>
+    <string name="energy_amount_paid">Betaald bedrag (optioneel)</string>
+    <string name="energy_km_since_full">Km sinds de vorige volle tank (optioneel)</string>
+    <string name="energy_correct_refuel">LAATSTE TANKBEURT CORRIGEREN</string>
+    <string name="energy_correct_refuel_hint">Wijzigt liters, prijs of tankstation zonder de tellers te resetten</string>
+    <string name="energy_tank_consumption">Verbruik tussen volle tanks</string>
+    <string name="energy_tank_consumption_hint">Gemeten aan de pomp; gebruikt voor bereik</string>
+    <string name="energy_burnt_since_full">Verbruikt sinds volle tank</string>
+    <string name="cooling_system">Koelsysteem</string>
+    <string name="cooling_ok">Normaal</string>
+    <string name="cooling_cold">Blijft koud</string>
+    <string name="cooling_hot">Oververhit</string>
+    <string name="cooling_hint">Waarschuwt als de motor tijdens het rijden afkoelt of oververhit raakt</string>
+    <string name="cooling_cold_title">MOTOR TE KOUD: %1$s</string>
+    <string name="cooling_cold_text">Wordt niet warm tijdens het rijden. Laat de thermostaat controleren</string>
+    <string name="cooling_hot_title">MOTOR OVERVERHIT: %1$s</string>
+    <string name="cooling_hot_text">Stop veilig en zet de motor uit. Open de koeldop niet als hij heet is</string>
 </resources>

@@ -5,6 +5,7 @@ import com.ts10.inspector.camera.GrabadoraHdCameraClient
 import com.ts10.inspector.diagnostics.TelemetryLog
 import com.ts10.inspector.environment.OsmRoadContextProvider
 import com.ts10.inspector.launcher.LauncherRuntime
+import com.ts10.inspector.vehicle.RearWheelYaw
 import com.ts10.inspector.vehicle.VehicleSignalHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -57,6 +58,7 @@ internal object LaneChangeEstimator {
                 lane = if (forwardCamera) LocalVisionLaneDetector.state.value.stableLane else null,
                 lanesInTravelDirection = lanes,
                 roadCurvaturePerM = curvature,
+                wheelYaw = RearWheelYaw.take(),
             ),
         )
         if (next != mutableLane.value) {

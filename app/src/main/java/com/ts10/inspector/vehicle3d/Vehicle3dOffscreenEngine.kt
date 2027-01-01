@@ -60,15 +60,17 @@ internal object Vehicle3dOffscreenEngine {
     private const val WIDTH = Vehicle3dFrame.WIDTH
     private const val HEIGHT = Vehicle3dFrame.HEIGHT
     /**
-     * ~12 fps. A 20 fps la TS10 nunca pasó de 11-12 con Waze y la dashcam activos, y el intento
-     * solo alargaba los fotogramas (44-110 ms) a costa de la GPU que comparte con Waze.
+     * ~30 fps. Antes se limitaba a 12 porque cada fotograma dibujaba el coche entero (26 ms el
+     * 31/12); en marcha ahora casi todos reutilizan su imagen ([CarLayerPolicy]).
      */
-    private const val FRAME_INTERVAL_MS = 83L
+    private const val FRAME_INTERVAL_MS = 33L
     /**
      * Parte máxima del tiempo que el 3D puede tener ocupada la GPU. En la TS10 un fotograma tarda
      * 45-110 ms: con el 60 % Waze, Spotify y la barra de QF (SystemUI) seguían tardando en dibujar.
      */
     private const val MAX_GPU_DUTY = 0.4f
+    /** Parado las animaciones son cortas (puertas, cambios de vista) y no compiten con la navegación. */
+    private const val MAX_GPU_DUTY_PARKED = 0.6f
     /** Cadencia reducida mientras arranca una app en el panel derecho. */
     private const val YIELD_INTERVAL_MS = 250L
     private const val YIELD_DURATION_MS = 6_000L
@@ -88,6 +90,11 @@ internal object Vehicle3dOffscreenEngine {
     @Volatile private var input = Vehicle3dSceneInput()
     private var renderedInput: Vehicle3dSceneInput? = null
     private var loopScheduled = false
+    private val tickRunnable = Runnable(::tick)
+    private val pacer = FramePacer(FRAME_INTERVAL_MS)
+    /** Solo parpadea una luz: se espera a su próximo cambio sin dibujar. */
+    private var waitingForLamp = false
+    private var renderedLampOn = false
     private var lastTickMs = 0L
     private var frameNumber = 0L
     @Volatile private var yieldUntilMs = 0L
@@ -102,6 +109,7 @@ internal object Vehicle3dOffscreenEngine {
     private var lastFrameStartedMs = 0L
     private var animationStartedMs = 0L
     private var animationFrames = 0
+    private var animationReusedFrames = 0
     private var animationRenderMs = 0L
 
     private class FrameSample(
@@ -171,6 +179,7 @@ internal object Vehicle3dOffscreenEngine {
         if (!continuing) {
             animationStartedMs = startedMs
             animationFrames = 0
+            animationReusedFrames = 0
             animationRenderMs = 0L
         }
         samples.addLast(
@@ -185,6 +194,7 @@ internal object Vehicle3dOffscreenEngine {
         )
         lastFrameStartedMs = startedMs
         animationFrames++
+        if (renderer.lastCarReused) animationReusedFrames++
         animationRenderMs += renderNs / 1_000_000L
         while (samples.isNotEmpty() && startedMs - samples.first().atMs > STATS_WINDOW_MS) samples.removeFirst()
         return computeStats()
@@ -210,13 +220,18 @@ internal object Vehicle3dOffscreenEngine {
 
     /** Una línea por animación terminada, para comparar en los logs. */
     private fun finishAnimationSummary() {
-        if (animationFrames < 2) return
+        if (animationFrames < 2) {
+            // Un destello suelto del intermitente no es una animación.
+            animationFrames = 0
+            lastFrameStartedMs = 0L
+            return
+        }
         val durationMs = (lastFrameStartedMs - animationStartedMs).coerceAtLeast(1L)
         val stats = mutableState.value.stats
         fun f(value: Float) = "%.1f".format(java.util.Locale.US, value)
         TelemetryLog.event(
             "VEHICLE_3D_OFFSCREEN",
-            "animation frames=$animationFrames durationMs=$durationMs " +
+            "animation frames=$animationFrames carReused=$animationReusedFrames durationMs=$durationMs " +
                 "fps=${f((animationFrames - 1) * 1000f / durationMs)} " +
                 "renderAvgMs=${animationRenderMs / animationFrames} windowP95Ms=${f(stats.renderP95Ms)} " +
                 "drawMs=${f(stats.drawAvgMs)} readbackMs=${f(stats.readbackAvgMs)} convertMs=${f(stats.convertAvgMs)}",
@@ -227,13 +242,16 @@ internal object Vehicle3dOffscreenEngine {
 
     /** Runs on the render thread. */
     private fun scheduleLoop() {
-        if (loopScheduled || renderer == null) return
+        if (renderer == null || loopScheduled && !waitingForLamp) return
         loopScheduled = true
+        waitingForLamp = false
         lastTickMs = SystemClock.uptimeMillis()
-        handler?.post(::tick)
+        handler?.removeCallbacks(tickRunnable)
+        handler?.post(tickRunnable)
     }
 
     private fun tick() {
+        waitingForLamp = false
         val activeRenderer = renderer
         if (activeRenderer == null) {
             loopScheduled = false
@@ -243,19 +261,18 @@ internal object Vehicle3dOffscreenEngine {
         val current = input
         val animating = animator.step(current, (now - lastTickMs) / 1000f)
         lastTickMs = now
-        if (animating || current != renderedInput) {
+        val blinking = current.leftIndicator || current.rightIndicator
+        // The lamp is judged for when this frame will be on screen, one render later.
+        val lampOn = TurnSignalFlash.lampOn(blinking, SystemClock.elapsedRealtime() + lastRenderMs)
+        if (animating || current != renderedInput || lampOn != renderedLampOn) {
             try {
                 val started = SystemClock.elapsedRealtimeNanos()
-                // The lamp is judged for when this frame will be on screen, one render later.
-                val lampOn = TurnSignalFlash.lampOn(
-                    current.leftIndicator || current.rightIndicator,
-                    SystemClock.elapsedRealtime() + lastRenderMs,
-                )
                 val bitmap = activeRenderer.render(current, animator, vehicle3dLitNodes(current, lampOn))
                 val elapsedNs = SystemClock.elapsedRealtimeNanos() - started
                 lastRenderMs = (elapsedNs / 1_000_000L).coerceAtMost(MAX_LAMP_LEAD_MS)
                 frameNumber++
                 renderedInput = current
+                renderedLampOn = lampOn
                 val stats = recordFrame(now, elapsedNs, activeRenderer)
                 mutableState.value = Vehicle3dOffscreenState(
                     bitmap = bitmap,
@@ -266,7 +283,7 @@ internal object Vehicle3dOffscreenEngine {
                 )
             } catch (error: Throwable) {
                 if (activeRenderer.hardwareOutput && fallBackToReadback(activeRenderer, error)) {
-                    handler?.post(::tick)
+                    handler?.post(tickRunnable)
                     return
                 }
                 loopScheduled = false
@@ -278,17 +295,23 @@ internal object Vehicle3dOffscreenEngine {
             // Cadencia fija contada desde el inicio de este fotograma, pero sin pasar de
             // MAX_GPU_DUTY: si el render es lento se espera lo necesario para dejar GPU libre.
             val busyMs = SystemClock.uptimeMillis() - now
-            val interval = maxOf(FRAME_INTERVAL_MS, (busyMs / MAX_GPU_DUTY).toLong())
-            var delay = (interval - busyMs).coerceAtLeast(0L)
+            var delay = pacer.delayAfter(busyMs, if (current.drivingView) MAX_GPU_DUTY else MAX_GPU_DUTY_PARKED)
             val yielding = SystemClock.uptimeMillis() < yieldUntilMs
             if (yielding) {
                 delay = maxOf(delay, YIELD_INTERVAL_MS - busyMs)
-            } else if (current.leftIndicator || current.rightIndicator) {
+            } else if (blinking) {
                 // With the indicators on, also wake right before the real lamps switch.
                 val untilSwitch = TurnSignalFlash.msUntilChange(SystemClock.elapsedRealtime() + lastRenderMs)
                 delay = minOf(delay, untilSwitch)
             }
-            handler?.postDelayed(::tick, delay)
+            handler?.postDelayed(tickRunnable, delay)
+        } else if (blinking) {
+            finishAnimationSummary()
+            waitingForLamp = true
+            handler?.postDelayed(
+                tickRunnable,
+                TurnSignalFlash.msUntilChange(SystemClock.elapsedRealtime() + lastRenderMs),
+            )
         } else {
             loopScheduled = false
             finishAnimationSummary()

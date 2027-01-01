@@ -56,8 +56,52 @@ internal class SustainedRefuelDetector(
     }
 }
 
-internal const val INITIAL_HS_FULL_SENDER_REFERENCE = 93f // 0x5D after the 42 L fill.
-internal const val INITIAL_HS_HALF_SENDER_REFERENCE = 161f // 0xA1 with the dashboard needle at 1/2.
+/**
+ * Detects a refuel made with the ignition off, when no frames arrive during the fill. The 30-second
+ * medians of 50 real captures never differ by more than 11 levels between consecutive trips, and
+ * both known fills moved the sender by 90 or more, so [minimumSenderJump] tolerates slopes and bends
+ * and the driver does not have to wait parked.
+ */
+internal class IgnitionOffRefuelDetector(
+    private val minimumSenderJump: Int = 15,
+    private val confirmationDurationMs: Long = 60_000L,
+    private val windowMs: Long = 600_000L,
+) {
+    private var baseline: Int? = null
+    private var deadlineMs = 0L
+    private var candidateSinceMs: Long? = null
+
+    /** The saved level must not be overwritten while the comparison with it is still open. */
+    val comparing: Boolean get() = baseline != null
+
+    fun onStreamResumed(levelBefore: Int?, nowElapsedMs: Long) {
+        baseline = levelBefore
+        deadlineMs = nowElapsedMs + windowMs
+        candidateSinceMs = null
+    }
+
+    fun accept(current: Int, nowElapsedMs: Long): Int? {
+        val before = baseline ?: return null
+        if (before - current < minimumSenderJump) {
+            candidateSinceMs = null
+            // Sin subida durante el primer minuto no hubo repostaje.
+            if (nowElapsedMs >= deadlineMs - windowMs + confirmationDurationMs) baseline = null
+            return null
+        }
+        val since = candidateSinceMs ?: nowElapsedMs.also { candidateSinceMs = it }
+        if (nowElapsedMs - since < confirmationDurationMs) {
+            if (nowElapsedMs >= deadlineMs) baseline = null
+            return null
+        }
+        baseline = null
+        return before
+    }
+}
+
+internal const val INITIAL_HS_FULL_SENDER_REFERENCE = 93f // 0x5D after the 2026-09-12 fill.
+
+/** Half a tank read off the needle on 2026-10-10 (0xA1); wrong by 7 litres, it may still be saved. */
+private const val LEGACY_HALF_SENDER_LEVEL = 161
 internal const val INITIAL_HS_RESERVE_SENDER_REFERENCE = 187f // 0xBB in the reserve capture.
 
 internal data class FuelCalibrationPoint(val senderLevel: Int, val liters: Float)
@@ -82,9 +126,14 @@ internal class FuelCalibrationCurve private constructor(
         return lower.liters + fraction * (upper.liters - lower.liters)
     }
 
-    fun add(senderLevel: Int, liters: Float, capacityLiters: Float) {
+    fun add(senderLevel: Int, liters: Float, capacityLiters: Float, replacedLevels: Int = 1) {
         if (senderLevel !in 0..0xff || liters !in 0f..capacityLiters) return
-        mutablePoints.removeAll { kotlin.math.abs(it.senderLevel - senderLevel) <= 1 }
+        // A known fill also displaces points that contradict it: the level grows as litres fall.
+        mutablePoints.removeAll {
+            kotlin.math.abs(it.senderLevel - senderLevel) <= replacedLevels ||
+                (it.senderLevel > senderLevel && it.liters > liters) ||
+                (it.senderLevel < senderLevel && it.liters < liters)
+        }
         mutablePoints += FuelCalibrationPoint(senderLevel, liters)
     }
 
@@ -94,12 +143,29 @@ internal class FuelCalibrationCurve private constructor(
         fun initial(capacityLiters: Float): FuelCalibrationCurve = FuelCalibrationCurve(
             listOf(
                 FuelCalibrationPoint(INITIAL_HS_FULL_SENDER_REFERENCE.toInt(), capacityLiters),
-                // 2026-10-10: the photographed gauge was at its 1/2 mark
-                // while HS 0x381 reported 0xA1 (SW 0x375 mirrored 0x9F).
-                FuelCalibrationPoint(INITIAL_HS_HALF_SENDER_REFERENCE.toInt(), capacityLiters / 2f),
+                // Injected fuel between the fills of 2026-10-31 and 2026-12-31, scaled to the 40.26 L
+                // of the second one. The needle marks 1/2 at 0xA1, but a third of the tank is burnt.
+                FuelCalibrationPoint(130, capacityLiters * 0.85f),
+                FuelCalibrationPoint(150, capacityLiters * 0.71f),
+                FuelCalibrationPoint(162, capacityLiters * 0.63f),
+                FuelCalibrationPoint(170, capacityLiters * 0.55f),
+                FuelCalibrationPoint(180, capacityLiters * 0.40f),
+                FuelCalibrationPoint(184, capacityLiters * 0.2258f),
                 FuelCalibrationPoint(INITIAL_HS_RESERVE_SENDER_REFERENCE.toInt(), PROVISIONAL_RESERVE_LITERS),
             ),
         )
+
+        /**
+         * Rebuilds a curve saved with another tank capacity: its litres are wrong, but a level
+         * recorded with a full tank is still a full tank.
+         */
+        fun migrate(value: String?, oldCapacityLiters: Float, capacityLiters: Float): FuelCalibrationCurve {
+            val curve = initial(capacityLiters)
+            decode(value, oldCapacityLiters).points
+                .filter { it.liters >= oldCapacityLiters - 0.01f }
+                .forEach { curve.add(it.senderLevel, capacityLiters, capacityLiters) }
+            return curve
+        }
 
         fun decode(value: String?, capacityLiters: Float): FuelCalibrationCurve {
             val decoded = value
@@ -116,7 +182,12 @@ internal class FuelCalibrationCurve private constructor(
             // Legacy calibration masked bit 0x80 and therefore increased litres with the raw
             // value. Discard it automatically: the complete byte increases as the tank empties.
             val validDirection = sorted.size >= 2 && sorted.first().liters > sorted.last().liters
-            return if (validDirection) FuelCalibrationCurve(decoded) else initial(capacityLiters)
+            if (!validDirection) return initial(capacityLiters)
+            val legacyHalf = FuelCalibrationPoint(LEGACY_HALF_SENDER_LEVEL, capacityLiters / 2f)
+            if (legacyHalf !in decoded) return FuelCalibrationCurve(decoded)
+            return initial(capacityLiters).also { curve ->
+                (sorted - legacyHalf).forEach { curve.add(it.senderLevel, it.liters, capacityLiters) }
+            }
         }
     }
 }
@@ -192,7 +263,8 @@ internal fun isFuelVehicleStationary(speedKmh: Int?, sampleAgeMs: Long?): Boolea
     speedKmh != null && speedKmh in 0..3 && sampleAgeMs != null && sampleAgeMs in 0..3_000
 
 /**
- * Initial two-point calibration obtained from the known 42-litre fill on 2026-09-12.
+ * Initial two-point calibration obtained from the known 42-litre fill of the 52-litre tank on
+ * 2026-09-12.
  *
  * The tank shape and sender are not assumed to be linear forever. These references are persisted
  * and the full point can be refreshed after later fills while LS-CAN remains unavailable.
@@ -212,5 +284,6 @@ internal fun estimateHsFuelLiters(
     return reserveLiters + fraction * (capacityLiters - reserveLiters)
 }
 
-// Temporary anchor until repeated known fills or LS-CAN provide the actual litres at reserve.
-internal const val PROVISIONAL_RESERVE_LITERS = 5f
+// 52 L tank minus the 42 L that fitted on 2026-09-12 from this level. The 40.26 L fill of 2026-12-31
+// (sender 184) agrees: 11.7 L left against 11.8 L on the curve.
+internal const val PROVISIONAL_RESERVE_LITERS = 10f

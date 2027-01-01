@@ -63,6 +63,8 @@ Taken on a real TS10 in an Opel Astra H. The map is blurred and the driver's nam
   HOME, Recents, calls and full-screen apps. A right-hand-drive option mirrors the layout.
 - **Vehicle:** speed, RPM, temperatures, battery, doors, locking, lights, indicators, handbrake,
   range and consumption, with a 3D car that mirrors its state.
+- **Fuel and engine:** litres left and consumption from the car's own injection counter, cost of each
+  trip, and warnings when the engine overheats or never warms up.
 - **Climate and media:** the head unit's climate control, FM radio, Android media sessions and
   Spotify.
 - **Phone:** Bluetooth calls through the head unit.

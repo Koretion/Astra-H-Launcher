@@ -352,6 +352,7 @@
     <string name="trips_distance">DISTANCE</string>
     <string name="trips_average">AVERAGE</string>
     <string name="trips_consumption">CONSUMPTION</string>
+    <string name="trips_cost">COST</string>
     <string name="trips_back">‹ BACK TO HISTORY</string>
     <string name="trips_driver">Driver: %1$s</string>
     <string name="trips_average_speed">AVERAGE SPEED</string>
@@ -848,6 +849,7 @@
     <string name="fuelsrc_unconfirmed">No confirmed level</string>
     <string name="fuelsrc_saved">Saved</string>
     <string name="fuelsrc_hs">GMLAN-USB %1$s · estimated</string>
+    <string name="fuelsrc_counter">Injection counter</string>
     <string name="fuelsrc_distance">Odometer and consumption · fuel sender inconsistent</string>
     <string name="fuelsrc_refuel">Logged refuel · estimated</string>
     <string name="comfort_outside_source">QF / weather</string>
@@ -1076,4 +1078,20 @@
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_results">%1$d results</string>
     <string name="settings_search_empty">Nothing in the settings matches \"%1$s\"</string>
+    <string name="energy_amount_paid">Amount paid (optional)</string>
+    <string name="energy_km_since_full">Km since the previous full tank (optional)</string>
+    <string name="energy_correct_refuel">CORRECT LAST REFUEL</string>
+    <string name="energy_correct_refuel_hint">Changes litres, price or station without restarting the counters</string>
+    <string name="energy_tank_consumption">Consumption between full tanks</string>
+    <string name="energy_tank_consumption_hint">Measured at the pump; used for range</string>
+    <string name="energy_burnt_since_full">Burnt since full tank</string>
+    <string name="cooling_system">Cooling system</string>
+    <string name="cooling_ok">Normal</string>
+    <string name="cooling_cold">Runs cold</string>
+    <string name="cooling_hot">Overheating</string>
+    <string name="cooling_hint">Warns if the engine cools down while driving or overheats</string>
+    <string name="cooling_cold_title">ENGINE TOO COLD: %1$s</string>
+    <string name="cooling_cold_text">It does not warm up while driving. Have the thermostat checked</string>
+    <string name="cooling_hot_title">ENGINE OVERHEATING: %1$s</string>
+    <string name="cooling_hot_text">Stop safely and switch off. Do not open the coolant cap while hot</string>
 </resources>

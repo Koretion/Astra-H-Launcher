@@ -16,6 +16,8 @@ internal object CanSignals {
     const val EXTERIOR_LIGHTS = "exterior_lights"
     const val HIGH_BEAM = "high_beam"
     const val FUEL_SENDER_RAW = "fuel_sender_raw"
+    const val INJECTED_FUEL_COUNTER = "injected_fuel_counter"
+    const val INJECTION_CUT = "injection_cut"
     const val VEHICLE_SPEED_KMH = "vehicle_speed_kmh"
     const val ODOMETER_KM = "odometer_km"
     const val COOLANT_C = "coolant_c"
@@ -49,6 +51,7 @@ internal object CanSignals {
     val all: Set<String> = setOf(
         ENGINE_RPM, STEERING_ANGLE_DEG, WHEEL_SPEED_FL_KMH, WHEEL_SPEED_FR_KMH, WHEEL_SPEED_RL_KMH,
         WHEEL_SPEED_RR_KMH, HANDBRAKE, TURN_STATE, EXTERIOR_LIGHTS, HIGH_BEAM, FUEL_SENDER_RAW,
+        INJECTED_FUEL_COUNTER, INJECTION_CUT,
         VEHICLE_SPEED_KMH, ODOMETER_KM, COOLANT_C, EXTERIOR_LIGHTS_ON, REVERSE, MOTION_STATE_RAW,
         CLUTCH, CRUISE_ACTIVE, PEDAL_SWITCH_RAW, CENTRAL_LOCK_ACTION, WINDOW_ACTION, HIGH_BEAM_REQUEST, WIPER_MODE,
         DRIVER_DOOR_OPEN, PASSENGER_DOOR_OPEN, TRUNK_OPEN, CENTRAL_LOCKED, TURN_LAMPS,

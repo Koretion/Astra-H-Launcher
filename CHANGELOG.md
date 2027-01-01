@@ -5,6 +5,40 @@ la primera versión pública.
 
 Cada versión publicada en GitHub Releases usa como notas su sección de este archivo.
 
+## 0.5.20 — 2027-01-01
+
+Versión Android: `versionCode 81`, `versionName 0.5.20`.
+
+- Combustible: depósito de 52 L (se daba por 42) y aforador recalibrado con los llenados conocidos.
+  La calibración guardada se adapta sola al actualizar.
+- Combustible: los litros que quedan se calculan restando al último lleno lo que inyecta el motor, con
+  el contador que envía el coche (SW-CAN `0x130`). La escala se ajusta en cada lleno y el aforador solo
+  corrige una diferencia clara y mantenida. Ajustes muestra lo gastado desde el lleno.
+- Aforador: curva nueva a medio depósito, donde marcaba unos 7 L de menos. Aprende de cada depósito.
+- Consumo instantáneo y medio: salen del contador de inyección, sin necesidad del ELM327. Al soltar el
+  gas el instantáneo baja casi a cero.
+- Trayectos: litros y coste de cada uno, y del actual en el panel, con el precio del último repostaje.
+- Autonomía: mezcla el consumo medido entre llenos con el de los últimos 100 km, que pesa más cuanto
+  más se circula. Hasta conocer dos llenos, la media
+  aprendida incluye el ralentí, reparte el peso entre los últimos 100 km y no se reinicia al repostar.
+- Repostajes: se detectan también si se hicieron con el contacto quitado, al minuto de arrancar.
+- Repostajes: los litros se calculan con el importe y el precio, y el último se puede corregir.
+- Música al arrancar: ya no se intenta con el contacto quitado, cuando la ROM reinicia el launcher;
+  espera a que vuelva. Insiste durante un minuto y devuelve el panel al navegador a los 20 s.
+- Música: si Android no conecta el acceso a notificaciones tras un arranque en frío, las sesiones se
+  leen directamente, así que el botón de play y el arranque funcionan, y se intenta reconectar.
+- Actualización automática: el diálogo de instalación no se abre con el contacto quitado.
+- Registro: estado de la app de música en cada intento y motivo de los fallos al consultar túneles.
+- Motor: aviso si no mantiene la temperatura en marcha (posible termostato abierto) y si alcanza
+  110 °C; este último suena al aparecer y cada 30 s mientras dure.
+- Coche 3D: más fluido, con un objetivo de 30 imágenes por segundo en lugar de 12. En marcha se
+  reutiliza la imagen del coche y solo se dibuja lo que se mueve; con el intermitente puesto en
+  parado solo se dibuja al cambiar la luz.
+- Cambio de carril: se reconoce también por el desplazamiento lateral del coche, medido con la
+  diferencia de velocidad entre las ruedas traseras, más precisa que el volante en carretera.
+- Límite de velocidad: en autovía se descargan 2 km por delante y se conservan los tramos ya
+  recibidos, para que la señal no se quede con el límite del tramo anterior.
+
 ## 0.5.19 — 2026-12-27
 
 Versión Android: `versionCode 80`, `versionName 0.5.19`.

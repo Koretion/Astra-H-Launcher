@@ -229,7 +229,9 @@ object VehicleTripTracker {
             processWaitingForMovement(db, settings, point)
             return
         }
-        fuel.sample(nowElapsedMs, VehicleSignalHub.state.value.fuelRateLitersPerHour?.value)
+        VehicleSignalHub.state.value.let { signals ->
+            fuel.sample(nowElapsedMs, signals.fuelRateLitersPerHour?.value, signals.injectedLitersTotal)
+        }
 
         val last = lastStoredPoint ?: db.lastPoint(active.id)
         if (last == null) {
@@ -838,6 +840,7 @@ internal data class VehicleTripSummary(
     val averageSpeedKmh: Float,
     val maxSpeedKmh: Float,
     val consumptionLitersPer100Km: Float? = null,
+    val fuelLiters: Float? = null,
     val driverProfileId: String? = null,
     val driverProfileName: String = "",
     val route: List<VehicleTripMapPoint> = emptyList(),
@@ -900,20 +903,29 @@ private const val MAX_BOOT_EPOCH_DRIFT_MS = 60_000L
 
 /**
  * Integra el caudal de combustible (L/h) entre fixes GPS de una sesion abierta. Los huecos
- * largos sin fix no se extrapolan para no inflar el consumo con datos viejos.
+ * largos sin fix no se extrapolan para no inflar el consumo con datos viejos. Con el contador de
+ * inyeccion del coche se usan sus litros, que no dependen de la frecuencia de los fixes.
  */
 internal class TripFuelAccumulator(private val maxStepMs: Long = 5_000L) {
     private var lastSampleElapsedMs = 0L
+    private var lastInjectedTotal: Double? = null
     private var liters = 0.0
     private var coveredMs = 0L
     private var totalMs = 0L
 
-    fun sample(nowElapsedMs: Long, litersPerHour: Float?) {
+    fun sample(nowElapsedMs: Long, litersPerHour: Float?, injectedLitersTotal: Double? = null) {
         val previous = lastSampleElapsedMs
+        val injected = lastInjectedTotal?.let { before -> injectedLitersTotal?.minus(before) }
         lastSampleElapsedMs = nowElapsedMs
+        lastInjectedTotal = injectedLitersTotal
         if (previous == 0L || nowElapsedMs <= previous) return
         val stepMs = min(nowElapsedMs - previous, maxStepMs)
         totalMs += stepMs
+        if (injected != null && injected >= 0.0) {
+            liters += injected
+            coveredMs += stepMs
+            return
+        }
         if (litersPerHour == null || !litersPerHour.isFinite() || litersPerHour < 0f) return
         liters += litersPerHour * stepMs / 3_600_000.0
         coveredMs += stepMs
@@ -931,5 +943,6 @@ internal class TripFuelAccumulator(private val maxStepMs: Long = 5_000L) {
     fun reset() {
         drain()
         lastSampleElapsedMs = 0L
+        lastInjectedTotal = null
     }
 }

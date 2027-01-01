@@ -24,6 +24,15 @@ class TripFuelAccumulatorTest {
         assertEquals(5.0 / 6.0, coverage, 1e-9)
     }
 
+    @Test fun `injection counter replaces the flow whatever the fix rate`() {
+        val fuel = TripFuelAccumulator()
+        fuel.sample(1_000L, 3.6f, 10.0)
+        fuel.sample(31_000L, 3.6f, 10.25)
+        val (liters, coverage) = fuel.drain()
+        assertEquals(0.25, liters, 1e-9)
+        assertEquals(1.0, coverage, 1e-9)
+    }
+
     @Test fun `consumption needs enough covered distance`() {
         assertNull(tripConsumptionLitersPer100Km(fuelLiters = 0.02, fuelDistanceKm = 0.2))
         assertEquals(6.5f, tripConsumptionLitersPer100Km(fuelLiters = 0.65, fuelDistanceKm = 10.0)!!, 1e-4f)

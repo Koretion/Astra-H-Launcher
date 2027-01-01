@@ -81,6 +81,8 @@ Decoder: `can/SwCanVehicleDecoder.kt`.
 | `0x145` | `b5 & 0x02` (DLC 8) | 1 = regulating; clears on brake or clutch | Cruise control active | Confirmed |
 | `0x135` | `BC 00 EA A1` / `7C 00 EA A1` (DLC 4) | Lock / unlock pulse | Central locking command | Confirmed |
 | `0x160` | `b1 = 0x10` / `0x40` | Opening / closing, according to forums; this car has only ever sent `01 00 9D 14`, once per log, and never with the door switches | Power window command | Not observed |
+| `0x130` | `b1..2` | `uint16`, about 0.0305 ml per count; starts at 0 with the engine | Injected fuel | Provisional (checked against MAF and two fills) |
+| `0x130` | `b0 & 0x02` / `b0 & 0x01` | Fuel cut-off / counter not valid | Counter state | Provisional |
 | `0x175` | `b0 & 0x08` (pull) or `& 0x20` (push) | 1 = active | High beam stalk | Confirmed |
 | `0x175` | `b1` | `00` off, `A0`/`B0`/`D0` speed 1/2/3, `AA` washer | Wipers | Confirmed |
 | `0x190` | `b2..4` | `uint24 / 64` km | Odometer (fallback for HS `0x4A0`) | Confirmed |
@@ -121,7 +123,6 @@ share material, so agreement between them does not count as validation.
 | MS | `0x68C` | Estimated fuel level |
 | MS | `0x6C1` | Radio text on the display (ISO-TP) |
 | SW | `0x108` | Speed and RPM |
-| SW | `0x130` | Injected fuel counter (scale depends on the engine) |
 | SW | `0x145` | Coolant, `b3 − 40` |
 | HS | `0x300` `b4 & 0xA0` | Cruise control active (same signal as SW `0x145`) |
 | SW | `0x170` | Key position |

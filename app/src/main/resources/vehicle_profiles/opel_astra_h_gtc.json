@@ -92,6 +92,14 @@
       ]
     },
     {
+      "bus": "SW", "id": "0x130", "minLength": 3,
+      "rejectIf": [ { "byte": 0, "mask": "0x01", "in": ["0x01"] } ],
+      "signals": [
+        { "name": "injected_fuel_counter", "type": "unsigned", "byte": 1, "length": 2 },
+        { "name": "injection_cut", "type": "flag", "byte": 0, "mask": "0x02" }
+      ]
+    },
+    {
       "bus": "SW", "id": "0x135", "exactLength": 4,
       "signals": [
         { "name": "central_lock_action", "type": "enum", "byte": 0, "length": 4,

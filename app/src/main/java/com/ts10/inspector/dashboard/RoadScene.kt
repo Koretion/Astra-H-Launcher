@@ -1,5 +1,6 @@
 package com.ts10.inspector.dashboard
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -108,16 +109,17 @@ internal fun RuntimeVehicleView(
     val activeLaneFromRight by LaneChangeEstimator.laneFromRight.collectAsStateWithLifecycle()
     val forwardCameraSelected = isForwardCameraPosition(cameraState.selectedPosition)
     val offscreenRequested = vehicleSceneMode == VehicleSceneMode.THREE_D
-    val offscreenState by Vehicle3dOffscreenEngine.state.collectAsStateWithLifecycle()
+    val offscreenReady by rememberVehicle3dReady()
+    val offscreenFrame = Vehicle3dOffscreenEngine.state.collectAsStateWithLifecycle()
+    val offscreenFailed by remember { derivedStateOf { offscreenFrame.value.status == "fallback" } }
     // The OpenGL vehicle replaces the road scene both parked and moving (owner's choice): it shows
     // wheels, steering, doors and lights live. The 2D scene remains the fallback.
-    if (offscreenRequested && offscreenState.bitmap != null) {
+    if (offscreenRequested && offscreenReady) {
         Vehicle3dDashboardView(
-            bitmap = offscreenState.bitmap!!.asImageBitmap(),
             layout = layout,
             darkTheme = colors.dark,
         )
-    } else if (offscreenRequested && offscreenState.status != "fallback") {
+    } else if (offscreenRequested && !offscreenFailed) {
         // While the GLB loads (about a second at boot) keep the scene empty: the 2D artwork in
         // its own colour would flash before the 3D car in the configured paint.
         Box(

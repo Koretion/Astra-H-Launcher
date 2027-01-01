@@ -39,6 +39,8 @@ import com.ts10.inspector.trips.VehicleTripSummary
 import com.ts10.inspector.trips.VehicleTripTracker
 import com.ts10.inspector.ui.LauncherLayout
 import com.ts10.inspector.ui.LocalDashboardColors
+import com.ts10.inspector.vehicle.fuel.FuelTrackingRepository
+import com.ts10.inspector.vehicle.fuel.tripCost
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -143,6 +145,14 @@ private fun TripDetail(trip: VehicleTripSummary, layout: LauncherLayout, width: 
             TripValue(formats.speedText(trip.maxSpeedKmh), stringResource(R.string.trips_max), layout)
             TripValue(trip.consumptionLitersPer100Km?.let { formats.consumptionText(it) } ?: stringResource(R.string.trips_consumption_pending), stringResource(R.string.trips_consumption), layout)
         }
+        trip.fuelLiters?.let { liters ->
+            val tracking by FuelTrackingRepository.state.collectAsStateWithLifecycle()
+            val cost = tripCost(liters, tripEndMillis(trip), tracking.history)
+            Row(modifier = Modifier.padding(top = layout.dp(5))) {
+                TripValue(String.format(Locale.getDefault(), "%.2f L", liters), stringResource(R.string.cid_fuel), layout)
+                cost?.let { TripValue(String.format(Locale.getDefault(), "%.2f EUR", it), stringResource(R.string.trips_cost), layout) }
+            }
+        }
     }
 }
 
@@ -182,6 +192,9 @@ private fun RoutePreview(points: List<VehicleTripMapPoint>, layout: LauncherLayo
         }
     }
 }
+
+private fun tripEndMillis(trip: VehicleTripSummary): Long =
+    runCatching { Instant.parse(trip.endUtc ?: trip.startUtc).toEpochMilli() }.getOrDefault(0L)
 
 private fun formatTripDate(utc: String, formats: DisplayFormats): String = runCatching {
     formats.dayAndTime(Instant.parse(utc).atZone(ZoneId.systemDefault()))

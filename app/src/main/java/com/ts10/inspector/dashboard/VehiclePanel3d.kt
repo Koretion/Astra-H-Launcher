@@ -1,5 +1,16 @@
 package com.ts10.inspector.dashboard
 
+import kotlin.math.roundToInt
+import com.ts10.inspector.vehicle3d.Vehicle3dFrame
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
+import androidx.compose.foundation.Canvas
 import com.ts10.inspector.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
@@ -65,7 +76,6 @@ import com.ts10.inspector.vision.roadCurveFromSteering
 
 @Composable
 internal fun Vehicle3dDashboardView(
-    bitmap: ImageBitmap,
     layout: LauncherLayout,
     darkTheme: Boolean,
 ) {
@@ -76,13 +86,45 @@ internal fun Vehicle3dDashboardView(
             .background(if (darkTheme) Color(0xFF050607) else Color(0xFFF4F2EF)),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = stringResource(R.string.vehicle_3d_view),
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(),
+        Vehicle3dFrameImage(stringResource(R.string.vehicle_3d_view), Modifier.fillMaxSize())
+    }
+}
+
+/**
+ * Último fotograma del motor 3D. Se lee al dibujar, no al componer: a 30 fps recomponer el panel
+ * con cada imagen costaría más que la propia imagen.
+ */
+@Composable
+internal fun Vehicle3dFrameImage(
+    description: String,
+    modifier: Modifier = Modifier,
+    /** Filas inferiores de la imagen que se muestran. */
+    visibleRows: Int = Vehicle3dFrame.HEIGHT,
+) {
+    val frame = Vehicle3dOffscreenEngine.state.collectAsStateWithLifecycle()
+    Canvas(modifier.semantics { contentDescription = description; role = Role.Image }) {
+        val image = frame.value.bitmap?.asImageBitmap() ?: return@Canvas
+        val rows = image.height * visibleRows / Vehicle3dFrame.HEIGHT
+        val scale = minOf(size.width / image.width, size.height / rows)
+        val target = IntSize((image.width * scale).roundToInt(), (rows * scale).roundToInt())
+        drawImage(
+            image = image,
+            srcOffset = IntOffset(0, image.height - rows),
+            srcSize = IntSize(image.width, rows),
+            dstOffset = IntOffset(
+                ((size.width - target.width) / 2f).roundToInt(),
+                ((size.height - target.height) / 2f).roundToInt(),
+            ),
+            dstSize = target,
         )
     }
+}
+
+/** Hay imagen 3D; solo cambia al cargar o fallar el motor, no con cada fotograma. */
+@Composable
+internal fun rememberVehicle3dReady(): State<Boolean> {
+    val frame = Vehicle3dOffscreenEngine.state.collectAsStateWithLifecycle()
+    return remember { derivedStateOf { frame.value.bitmap != null } }
 }
 
 /**

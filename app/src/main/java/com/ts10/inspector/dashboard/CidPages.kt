@@ -42,6 +42,8 @@ import com.ts10.inspector.ui.LauncherLayout
 import com.ts10.inspector.vehicle.VehicleMileageTracker
 import com.ts10.inspector.vehicle.VehicleSignalHub
 import com.ts10.inspector.vehicle.fuel.FuelRangeEstimator
+import com.ts10.inspector.vehicle.fuel.FuelTrackingRepository
+import com.ts10.inspector.vehicle.fuel.tripCost
 import com.ts10.inspector.vehicle.obd.calculateConsumptionLitersPer100Km
 import com.ts10.inspector.vehicle.tires.DdsCalibrationState
 import com.ts10.inspector.vehicle.tires.TireMonitoringRepository
@@ -66,6 +68,8 @@ internal fun TripCidPage(layout: LauncherLayout, colors: DashboardColors) {
             delay(1_000L)
         }
     }
+    val fuel by FuelRangeEstimator.state.collectAsStateWithLifecycle()
+    val tracking by FuelTrackingRepository.state.collectAsStateWithLifecycle()
     val tripEnd = if (mileage.currentTripActive) now
     else mileage.currentTripStoppedElapsedMs ?: now
     val elapsedMs = (tripEnd - mileage.currentTripStartedElapsedMs).coerceAtLeast(0L)
@@ -84,6 +88,15 @@ internal fun TripCidPage(layout: LauncherLayout, colors: DashboardColors) {
                 colors,
             )
             CidSecondaryMetric(formatTripElapsed(elapsedMs), stringResource(R.string.cid_time), layout, colors)
+        }
+        fuel.tripLiters?.let { liters ->
+            val cost = tripCost(liters, System.currentTimeMillis(), tracking.history)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                CidSecondaryMetric(String.format(java.util.Locale.getDefault(), "%.2f L", liters), stringResource(R.string.cid_fuel), layout, colors)
+                cost?.let {
+                    CidSecondaryMetric(String.format(java.util.Locale.getDefault(), "%.2f EUR", it), stringResource(R.string.trips_cost), layout, colors)
+                }
+            }
         }
     }
 }
@@ -168,22 +181,16 @@ private fun CidPageFrame(
 @Composable
 internal fun TireCidPage(layout: LauncherLayout, colors: DashboardColors, show3d: Boolean) {
     val tires by TireMonitoringRepository.state.collectAsStateWithLifecycle()
-    val offscreenState by Vehicle3dOffscreenEngine.state.collectAsStateWithLifecycle()
-    val aerialBitmap = offscreenState.bitmap?.takeIf { show3d }
+    val offscreenReady by rememberVehicle3dReady()
     // Título arriba como en las demás páginas: el carrusel ya no pasa por debajo de los botones.
     CidPageFrame(stringResource(R.string.tire_pressure_title), layout, colors) {
         Box(Modifier.size(layout.dp(280), layout.dp(150))) {
             // Aerial OpenGL view (nose up) like Tesla's tyre screen; the 2D diagram is the fallback.
-            if (aerialBitmap != null) Image(
-                // Solo la parte inferior: la franja de arriba es para la carretera al conducir.
-                painter = remember(aerialBitmap) {
-                    val image = aerialBitmap.asImageBitmap()
-                    val rows = image.height * Vehicle3dFrame.PARKED_HEIGHT / Vehicle3dFrame.HEIGHT
-                    BitmapPainter(image, IntOffset(0, image.height - rows), IntSize(image.width, rows))
-                },
-                contentDescription = stringResource(R.string.cid_vehicle_top_view),
-                contentScale = ContentScale.Fit,
+            if (show3d && offscreenReady) Vehicle3dFrameImage(
+                description = stringResource(R.string.cid_vehicle_top_view),
                 modifier = Modifier.align(Alignment.Center).fillMaxSize(),
+                // Solo la parte inferior: la franja de arriba es para la carretera al conducir.
+                visibleRows = Vehicle3dFrame.PARKED_HEIGHT,
             ) else Canvas(
                 modifier = Modifier
                     .align(Alignment.Center)

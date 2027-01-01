@@ -110,6 +110,12 @@ internal object OsmRoadContextProvider {
     // The 550 m query repeatedly timed out on the TS10 in dense areas, leaving an empty cache and
     // therefore no speed sign or lane layout. Keep the live envelope deliberately compact.
     private const val ROAD_CONTEXT_RADIUS_METERS = 300
+    /**
+     * A 100 km/h se recorren 550 m entre consultas: con solo 300 m el tramo siguiente de la autovía
+     * aún no estaba descargado y se mantenía el límite del anterior.
+     */
+    private const val MOTORWAY_CONTEXT_RADIUS_METERS = 2_000
+    private const val MOTORWAY_CONTEXT_MIN_MPS = 60f / 3.6f
     private const val REFRESH_DISTANCE_METERS = 140f
     private const val MIN_QUERY_INTERVAL_MS = 20_000L
     private const val CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1_000L
@@ -307,7 +313,8 @@ internal object OsmRoadContextProvider {
             }.onFailure { error ->
                 // Se pasa al siguiente espejo: el próximo intento no debe repetir el que ha fallado.
                 synchronized(this@OsmRoadContextProvider) { nextOverpassUrlIndex++ }
-                TelemetryLog.event("OSM_TUNNEL", "query failed: ${error.javaClass.simpleName}")
+                val reason = applicationContext?.let { error.uiText().english(it) } ?: error.javaClass.simpleName
+                TelemetryLog.event("OSM_TUNNEL", "query failed host=${URL(url).host} error=$reason")
             }
         }
     }
@@ -380,7 +387,7 @@ internal object OsmRoadContextProvider {
             }
             persistCache(envelope.cacheJson, location)
             synchronized(this) {
-                cachedWays = ways
+                cachedWays = mergeMotorwayAhead(ways, cachedWays, OsmCoordinate(location.latitude, location.longitude))
                 cachedNodes = envelope.nodes.forCountry(countryCode)
                 cacheCenter = Location(location)
                 mutableState.value = mutableState.value.copy(
@@ -453,6 +460,7 @@ internal object OsmRoadContextProvider {
             latitude,
             longitude,
             ROAD_CONTEXT_RADIUS_METERS,
+            MOTORWAY_CONTEXT_RADIUS_METERS.takeIf { location.speed >= MOTORWAY_CONTEXT_MIN_MPS },
         )
         val body = "data=" + URLEncoder.encode(query, Charsets.UTF_8.name())
         // One rotating Overpass mirror per refresh avoids chaining three long timeouts. If it
@@ -617,10 +625,17 @@ internal fun buildOsmRoadQuery(
     latitude: Double,
     longitude: Double,
     roadContextRadiusMeters: Int,
+    /** Radio de autovías y sus enlaces; null si no se circula a velocidad de carretera. */
+    motorwayRadiusMeters: Int? = null,
 ): String = """
     [out:json][timeout:8][maxsize:8388608];
-    way(around:$roadContextRadiusMeters,${formatCoordinate(latitude)},${formatCoordinate(longitude)})
-      ["highway"]["highway"!~"^(footway|path|cycleway|pedestrian|steps|bridleway|corridor|platform)$"];
+    (
+      way(around:$roadContextRadiusMeters,${formatCoordinate(latitude)},${formatCoordinate(longitude)})
+        ["highway"]["highway"!~"^(footway|path|cycleway|pedestrian|steps|bridleway|corridor|platform)$"];
+      ${motorwayRadiusMeters?.let {
+        "way(around:$it,${formatCoordinate(latitude)},${formatCoordinate(longitude)})[\"highway\"~\"^(motorway|trunk)(_link)?$\"];"
+    }.orEmpty()}
+    );
     out tags geom;
     (
       node(around:$roadContextRadiusMeters,${formatCoordinate(latitude)},${formatCoordinate(longitude)})
@@ -633,6 +648,25 @@ internal fun buildOsmRoadQuery(
     area.here["admin_level"="2"]["ISO3166-1"];
     out tags;
 """.trimIndent()
+
+/**
+ * Añade a [fresh] las autovías ya descargadas cerca de [position]: el respaldo de OSM solo trae
+ * 160 m y, sin esto, borraba el tramo siguiente que una consulta anterior sí había traído.
+ */
+internal fun mergeMotorwayAhead(
+    fresh: List<OsmRoadWay>,
+    known: List<OsmRoadWay>,
+    position: OsmCoordinate,
+): List<OsmRoadWay> {
+    val ids = fresh.mapTo(HashSet()) { it.id }
+    return fresh + known.filter { way ->
+        way.id !in ids && way.tags["highway"] in THROUGH_ROAD_CLASSES &&
+            way.geometry.any { approximateMeters(it, position) <= KEEP_MOTORWAY_METERS }
+    }
+}
+
+private const val KEEP_MOTORWAY_METERS = 2_000.0
+private val THROUGH_ROAD_CLASSES = setOf("motorway", "motorway_link", "trunk", "trunk_link")
 
 internal fun parseOsmRoadResponse(json: String): List<OsmRoadWay> {
     val elements = JSONObject(json).optJSONArray("elements") ?: return emptyList()

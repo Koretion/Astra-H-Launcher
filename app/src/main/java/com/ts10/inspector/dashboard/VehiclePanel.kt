@@ -189,6 +189,7 @@ internal fun VehiclePanel(
         }
         FuelRangePopup(layout, colors)
         RefuelDetectedPopup(layout, colors)
+        EngineCoolingPopup(layout, colors)
     }
 }
 

@@ -151,6 +151,16 @@ internal class OffscreenGlesRenderer(
     private val dippedBeams: List<FloatBuffer>
     private val highBeams: List<FloatBuffer>
     private val fogBeams: List<FloatBuffer>
+    private val layerProgram: Int
+    private val lPosition: Int
+    private val lShift: Int
+    private val lRows: Int
+    private val layerPolicy = CarLayerPolicy()
+    private var layerFramebuffer = 0
+    private var layerTexture = 0
+    private var layerDepth = 0
+    private var layerFailed = false
+    private val layerPoints: FloatArray
     private val boxProgram: Int
     private val xViewProj: Int
     private val xModel: Int
@@ -189,6 +199,10 @@ internal class OffscreenGlesRenderer(
         hStrength = GLES20.glGetUniformLocation(headlightProgram, "uStrength")
         hFrame = GLES20.glGetUniformLocation(headlightProgram, "uFrame")
         beamProgram = linkProgram(BEAM_VERTEX_SHADER, BEAM_FRAGMENT_SHADER)
+        layerProgram = linkProgram(LAYER_VERTEX_SHADER, LAYER_FRAGMENT_SHADER)
+        lPosition = GLES20.glGetAttribLocation(layerProgram, "aPosition")
+        lShift = GLES20.glGetUniformLocation(layerProgram, "uShift")
+        lRows = GLES20.glGetUniformLocation(layerProgram, "uRows")
         boxProgram = linkProgram(BOX_VERTEX_SHADER, BOX_FRAGMENT_SHADER)
         xViewProj = GLES20.glGetUniformLocation(boxProgram, "uViewProj")
         xModel = GLES20.glGetUniformLocation(boxProgram, "uModel")
@@ -309,6 +323,11 @@ internal class OffscreenGlesRenderer(
         halfExtents = FloatArray(3) { (max[it] - min[it]) / 2f }
         radius = sqrt(halfExtents.sumOf { (it * it).toDouble() }).toFloat()
         groundY = min[1]
+        layerPoints = FloatArray(27) { i ->
+            val corner = i / 3 - 1
+            val axis = i % 3
+            if (corner < 0) center[axis] else center[axis] + halfExtents[axis] * if (corner shr axis and 1 == 0) -1f else 1f
+        }
         shadowQuad = floatBuffer(
             floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, -1f, 1f, 1f, -1f, 1f),
         )
@@ -481,6 +500,9 @@ internal class OffscreenGlesRenderer(
         private set
     var lastConvertNs = 0L
         private set
+    /** El último fotograma reutilizó la imagen guardada del coche. */
+    var lastCarReused = false
+        private set
 
     fun render(input: Vehicle3dSceneInput, animator: Vehicle3dSceneAnimator, litLights: Set<String>): Bitmap {
         val drawStarted = System.nanoTime()
@@ -490,6 +512,16 @@ internal class OffscreenGlesRenderer(
         val parkedRows = height * Vehicle3dFrame.PARKED_HEIGHT / Vehicle3dFrame.HEIGHT
         val roadBlend = if (input.topView) 0f else 1f - animator.showroom
         val viewportHeight = (parkedRows + (height - parkedRows) * roadBlend).toInt().coerceIn(1, height)
+        val viewProj = viewProjection(animator, viewportHeight)
+        val eye = cameraEye(animator)
+        val motions = animator.motions()
+        val paint = srgbToLinear(input.paintArgb)
+        val layerShift = if (!input.topView && animator.showroom == 0f) {
+            carLayer(input, animator, litLights, viewProj, eye, motions, paint, viewportHeight)
+        } else {
+            lastCarReused = false
+            null
+        }
         GLES20.glViewport(0, 0, width, viewportHeight)
         val background = if (input.dark) DARK_BACKGROUND else LIGHT_BACKGROUND
         // The aerial view sits on the tyre card, so its frame is transparent and has no floor.
@@ -513,31 +545,9 @@ internal class OffscreenGlesRenderer(
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDisable(GLES20.GL_CULL_FACE) // Blender meshes are double sided.
 
-        // Moving eye and target against the camera's right vector slides the car across the frame.
-        val yaw = Math.toRadians(animator.orbit.yawDegrees.toDouble())
-        val shiftX = -animator.orbit.lateralMeters * cos(yaw).toFloat()
-        val shiftZ = animator.orbit.lateralMeters * sin(yaw).toFloat()
-        val orbit = animator.orbit
-        val target = floatArrayOf(
-            center[0] + orbit.targetX * halfExtents[0] + shiftX,
-            center[1] + orbit.targetY * halfExtents[1],
-            center[2] + orbit.targetZ * halfExtents[2] + shiftZ,
-        )
-        // The eye orbits a point above the look-at target; for the default view that is the centre.
-        val pivot = floatArrayOf(target[0] - shiftX, target[1] - DEFAULT_TARGET_Y * halfExtents[1], target[2] - shiftZ)
-        val eye = Mat4.orbitEye(pivot, radius, orbit, orbit.fovDegrees).also { it[0] += shiftX; it[2] += shiftZ }
-        val viewProj = Mat4.multiply(
-            // The far plane must reach the end of the road, well beyond the car; the near plane
-            // stays short so the cabin view does not clip the dashboard.
-            Mat4.perspective(orbit.fovDegrees, width.toFloat() / viewportHeight, 0.05f, max(radius * 12f, ROAD_FAR_METERS)),
-            Mat4.lookAt(eye, target),
-        )
-
         // While driving the floor spot fades into the background and the road takes its place.
         val floor = FloatArray(3) { background[it] + (showroomFloor[it] - background[it]) * showroom }
         if (!input.topView && showroom > 0f) drawFloor(viewProj, background, floor)
-        val motions = animator.motions()
-        val paint = srgbToLinear(input.paintArgb)
         // Glossy showroom floor: the car mirrored below the ground plane, fading out with depth.
         // It fades out while the camera rises so the aerial transition has no visible pop.
         val pitchFade = if (input.topView) 0f else
@@ -557,8 +567,14 @@ internal class OffscreenGlesRenderer(
             drawHeadlights(viewProj, input)
             drawLightPools(viewProj, input)
         }
-        drawVehicle(viewProj, eye, motions, litLights, paint, input.dark, background, floor, reflection = 0f)
-        if (!input.topView) {
+        if (layerShift != null) {
+            // Visto desde atrás el coche tapa los haces; sin su profundidad hay que pintarlos antes.
+            drawBeams(viewProj, eye, input, mirrored = false, strength = 1f)
+            drawCarLayer(layerShift, viewportHeight)
+        } else {
+            drawVehicle(viewProj, eye, motions, litLights, paint, input.dark, background, floor, reflection = 0f)
+        }
+        if (!input.topView && layerShift == null) {
             drawBeams(viewProj, eye, input, mirrored = false, strength = 1f)
             drawHeadlampGlare(viewProj, eye, input)
         }
@@ -585,6 +601,143 @@ internal class OffscreenGlesRenderer(
         lastReadbackNs = readFinished - drawFinished
         lastConvertNs = System.nanoTime() - readFinished
         return bitmap
+    }
+
+    // Moving eye and target against the camera's right vector slides the car across the frame.
+    private fun cameraShift(orbit: Vehicle3dOrbit): FloatArray {
+        val yaw = Math.toRadians(orbit.yawDegrees.toDouble())
+        return floatArrayOf(-orbit.lateralMeters * cos(yaw).toFloat(), orbit.lateralMeters * sin(yaw).toFloat())
+    }
+
+    private fun cameraTarget(orbit: Vehicle3dOrbit): FloatArray {
+        val (shiftX, shiftZ) = cameraShift(orbit)
+        return floatArrayOf(
+            center[0] + orbit.targetX * halfExtents[0] + shiftX,
+            center[1] + orbit.targetY * halfExtents[1],
+            center[2] + orbit.targetZ * halfExtents[2] + shiftZ,
+        )
+    }
+
+    private fun cameraEye(animator: Vehicle3dSceneAnimator): FloatArray {
+        val orbit = animator.orbit
+        val (shiftX, shiftZ) = cameraShift(orbit)
+        val target = cameraTarget(orbit)
+        // The eye orbits a point above the look-at target; for the default view that is the centre.
+        val pivot = floatArrayOf(target[0] - shiftX, target[1] - DEFAULT_TARGET_Y * halfExtents[1], target[2] - shiftZ)
+        return Mat4.orbitEye(pivot, radius, orbit, orbit.fovDegrees).also { it[0] += shiftX; it[2] += shiftZ }
+    }
+
+    private fun viewProjection(
+        animator: Vehicle3dSceneAnimator,
+        viewportHeight: Int,
+        // The far plane must reach the end of the road, well beyond the car; the near plane
+        // stays short so the cabin view does not clip the dashboard.
+        near: Float = 0.05f,
+        far: Float = max(radius * 12f, ROAD_FAR_METERS),
+    ): FloatArray = Mat4.multiply(
+        Mat4.perspective(animator.orbit.fovDegrees, width.toFloat() / viewportHeight, near, far),
+        Mat4.lookAt(cameraEye(animator), cameraTarget(animator.orbit)),
+    )
+
+    /**
+     * Deja el coche en su textura, redibujándolo solo si hace falta, y devuelve cuánto hay que
+     * desplazarla. Null si la GPU no admite la textura: entonces se dibuja como siempre.
+     */
+    private fun carLayer(
+        input: Vehicle3dSceneInput,
+        animator: Vehicle3dSceneAnimator,
+        litLights: Set<String>,
+        viewProj: FloatArray,
+        eye: FloatArray,
+        motions: Map<String, FloatArray>,
+        paint: FloatArray,
+        viewportHeight: Int,
+    ): CarLayerShift? {
+        lastCarReused = false
+        if (layerFailed || !ensureLayer()) return null
+        val appearance = CarAppearance(
+            input.paintArgb, input.dark, litLights,
+            listOf(
+                animator.doorLeft, animator.doorRight, animator.hood, animator.tailgate,
+                animator.windowLeft, animator.windowRight,
+            ),
+            viewportHeight,
+        )
+        val points = projectToPixels(viewProj, layerPoints, width, viewportHeight)
+        val now = System.nanoTime() / 1_000_000L
+        layerPolicy.reuse(appearance, points, animator.roadWheelDegrees, now)?.let {
+            lastCarReused = true
+            return it
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, layerFramebuffer)
+        GLES20.glViewport(0, 0, width, viewportHeight)
+        GLES20.glClearColor(0f, 0f, 0f, 0f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        // Planos ceñidos al coche: con 16 bits de profundidad y el plano cercano a 5 cm, los pilotos
+        // quedaban por detrás de la carrocería. La posición en pantalla no depende de ellos.
+        val distance = sqrt((0..2).sumOf { ((eye[it] - center[it]) * (eye[it] - center[it])).toDouble() }).toFloat()
+        val layerViewProj = viewProjection(
+            animator, viewportHeight, near = max(0.05f, distance - radius * 1.1f), far = distance + radius * 1.1f,
+        )
+        drawVehicle(layerViewProj, eye, motions, litLights, paint, input.dark, NO_EMISSION, NO_EMISSION, reflection = 0f)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        layerPolicy.drawn(appearance, points, animator.roadWheelDegrees, now)
+        return CarLayerShift(0f, 0f)
+    }
+
+    private fun ensureLayer(): Boolean {
+        if (layerFramebuffer != 0) return true
+        val ids = IntArray(3)
+        GLES20.glGenFramebuffers(1, ids, 0)
+        GLES20.glGenTextures(1, ids, 1)
+        GLES20.glGenRenderbuffers(1, ids, 2)
+        layerFramebuffer = ids[0]
+        layerTexture = ids[1]
+        layerDepth = ids[2]
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, layerTexture)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
+        )
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        // 480 x 369 no es potencia de dos: GLES 2 solo la admite sin repetición.
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, layerDepth)
+        GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, width, height)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, layerFramebuffer)
+        GLES20.glFramebufferTexture2D(
+            GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, layerTexture, 0,
+        )
+        GLES20.glFramebufferRenderbuffer(
+            GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT, GLES20.GL_RENDERBUFFER, layerDepth,
+        )
+        layerFailed = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        return !layerFailed
+    }
+
+    private fun drawCarLayer(shift: CarLayerShift, viewportHeight: Int) {
+        GLES20.glUseProgram(layerProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, layerTexture)
+        GLES20.glUniform2f(lShift, shift.x * 2f / width, shift.y * 2f / viewportHeight)
+        GLES20.glUniform1f(lRows, viewportHeight.toFloat() / height)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        // La capa ya lleva el color multiplicado por su alfa.
+        GLES20.glBlendFuncSeparate(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ZERO, GLES20.GL_ONE)
+        shadowQuad.position(0)
+        GLES20.glEnableVertexAttribArray(lPosition)
+        GLES20.glVertexAttribPointer(lPosition, 2, GLES20.GL_FLOAT, false, 0, shadowQuad)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+        GLES20.glDisableVertexAttribArray(lPosition)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
 
     /**
@@ -1167,6 +1320,12 @@ internal class OffscreenGlesRenderer(
         GLES20.glDeleteProgram(poolProgram)
         GLES20.glDeleteProgram(headlightProgram)
         GLES20.glDeleteProgram(beamProgram)
+        GLES20.glDeleteProgram(layerProgram)
+        if (layerFramebuffer != 0) {
+            GLES20.glDeleteFramebuffers(1, intArrayOf(layerFramebuffer), 0)
+            GLES20.glDeleteTextures(1, intArrayOf(layerTexture), 0)
+            GLES20.glDeleteRenderbuffers(1, intArrayOf(layerDepth), 0)
+        }
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         EGL14.eglDestroySurface(display, surface)
         EGL14.eglDestroyContext(display, context)
@@ -1181,8 +1340,9 @@ internal class OffscreenGlesRenderer(
     }
 
     private companion object {
-        const val READER_MAX_IMAGES = 5
-        const val HELD_FRAMES = 3
+        // A 30 fps, seis imágenes dan 200 ms de margen antes de reutilizar una que aún se esté viendo.
+        const val READER_MAX_IMAGES = 8
+        const val HELD_FRAMES = 6
         const val ACQUIRE_RETRIES = 20
         const val LAMP_EMISSIVE_GAIN = 5.5f
         const val THIRD_BRAKE_HALO_WIDTH = 0.42f

@@ -47,6 +47,13 @@ class VehicleSignalsTest {
     }
 
     @Test
+    fun `injection counter wins over the air flow`() {
+        val signals = fuseVehicleSignals(Esp32CanState(swFuelRateLitersPerHour = 0f), connectedObd)
+
+        assertEquals(VehicleSignal(0f, VehicleSignalSource.SW_CAN), signals.fuelRateLitersPerHour)
+    }
+
+    @Test
     fun `stale OBD2 readings are ignored while disconnected`() {
         val signals = fuseVehicleSignals(
             Esp32CanState(),

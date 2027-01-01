@@ -10,6 +10,7 @@ import com.ts10.inspector.vehicle.can.Esp32CanClient
 import com.ts10.inspector.vehicle.can.Esp32CanBus
 import com.ts10.inspector.vehicle.can.busDiagnostic
 import com.ts10.inspector.vehicle.can.twaiStateLabel
+import com.ts10.inspector.vehicle.EngineCoolingMonitor
 import com.ts10.inspector.vehicle.fuel.FUEL_TANK_CAPACITY_LITERS
 import com.ts10.inspector.vehicle.fuel.FuelRangeEstimator
 import com.ts10.inspector.vehicle.fuel.FuelTrackingRepository
@@ -19,6 +20,7 @@ import com.ts10.inspector.vehicle.obd.effectiveFuelRateLitersPerHour
 import com.ts10.inspector.vehicle.tires.TireMonitoringRepository
 import com.ts10.inspector.vehicle.tires.TirePosition
 import java.util.Locale
+import kotlin.math.roundToInt
 
 internal fun StringBuilder.appendEsp32CanRawUsbSection(context: Context) {
     val esp32Can = Esp32CanClient.state.value
@@ -259,6 +261,10 @@ internal fun StringBuilder.appendFuelRangeSection(context: Context) {
     field("CAN fuel sender 8-bit", fuelRange.hsFuelSenderLevel ?: "--")
     field("Estimated reserve", fuelRange.hsLowFuel ?: "--")
     field("Fuel sender fault suspected", fuelRange.senderFaultSuspected)
+    field("Injection counter flow", Esp32CanClient.state.value.swFuelRateLitersPerHour?.let { "%.2f L/h".format(Locale.US, it) } ?: "--")
+    field("Burnt this trip", fuelRange.tripLiters?.let { "%.2f L".format(Locale.US, it) } ?: "--")
+    field("Burnt since full tank", fuelRange.burntSinceFullLiters?.let { "%.2f L".format(Locale.US, it) } ?: "--")
+    field("Injection counter scale", "%.5f ml".format(Locale.US, fuelRange.injectedMlPerCount))
     field("Fuel calibration points", fuelRange.calibrationPointCount)
     field("Configured fuel", fuelTracking.fuel.label)
     field(
@@ -286,6 +292,13 @@ internal fun StringBuilder.appendFuelRangeSection(context: Context) {
     )
     field("Learned average", "%.2f L/100 km".format(Locale.US, fuelRange.averageLitersPer100Km))
     field("Learned distance", "%.2f km".format(Locale.US, fuelRange.learnedDistanceKm))
+    field(
+        "Measured between full tanks",
+        fuelRange.tankLitersPer100Km?.let {
+            "%.2f L/100 km; last tank=%s km".format(Locale.US, it, fuelRange.tankKm?.roundToInt() ?: "--")
+        } ?: "--",
+    )
+    field("Cooling system", EngineCoolingMonitor.state.value.status)
     field("Low range warning", fuelRange.lowRange)
     field("Critical range warning", fuelRange.criticalRange)
 }

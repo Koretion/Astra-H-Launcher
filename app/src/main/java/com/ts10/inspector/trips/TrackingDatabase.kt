@@ -314,6 +314,10 @@ internal class TrackingDatabase(context: Context) :
         buildList {
             while (cursor.moveToNext()) {
                 val sessionId = cursor.getLong(0)
+                val consumption = tripConsumptionLitersPer100Km(
+                    fuelLiters = cursor.getDouble(7),
+                    fuelDistanceKm = cursor.getDouble(8),
+                )
                 add(
                     VehicleTripSummary(
                         id = sessionId,
@@ -324,10 +328,9 @@ internal class TrackingDatabase(context: Context) :
                         driverProfileId = cursor.takeUnless { it.isNull(5) }?.getString(5),
                         driverProfileName = cursor.takeUnless { it.isNull(6) }?.getString(6).orEmpty(),
                         averageSpeedKmh = cursor.getFloat(9),
-                        consumptionLitersPer100Km = tripConsumptionLitersPer100Km(
-                            fuelLiters = cursor.getDouble(7),
-                            fuelDistanceKm = cursor.getDouble(8),
-                        ),
+                        consumptionLitersPer100Km = consumption,
+                        // Kilometres without flow are charged at the average of the trip.
+                        fuelLiters = consumption?.let { (it * cursor.getDouble(3) / 100.0).toFloat() },
                         route = routeForSession(sessionId),
                     ),
                 )

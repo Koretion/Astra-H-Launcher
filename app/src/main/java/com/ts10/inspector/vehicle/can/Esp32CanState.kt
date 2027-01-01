@@ -87,6 +87,8 @@ internal data class Esp32CanState(
     val swCentralControlAction: SwCentralControlAction? = null,
     val swOdometerKm: Double? = null,
     val swFuelRawByte: Int? = null,
+    val swFuelRateLitersPerHour: Float? = null,
+    val swInjectedLitersTotal: Double? = null,
     val outdoorTemperatureCelsius: Float? = null,
     val swBatteryVoltage: Float? = null,
     val swIgnitionKeyIndex: Int? = null,

@@ -7,10 +7,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.ts10.inspector.diagnostics.TelemetryLog
+import com.ts10.inspector.vehicle.RearWheelYaw
 import com.ts10.inspector.vehicle.TurnSignalFlash
 import com.ts10.inspector.vehicle.SteeringAngleMemory
 import com.ts10.inspector.vehicle.VehicleMileageTracker
 import com.ts10.inspector.vehicle.fuel.FuelRangeEstimator
+import com.ts10.inspector.vehicle.fuel.InjectedFuelMeter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +60,7 @@ internal object Esp32CanClient {
     private var engineUpdatedElapsedMs = 0L
     private var coolantUpdatedElapsedMs = 0L
     private var hsFuelUpdatedElapsedMs = 0L
+    private val injectedFuelMeter = InjectedFuelMeter()
     private var hsOdometerUpdatedElapsedMs = 0L
     private var swBodyUpdatedElapsedMs = 0L
     private var swTurnUpdatedElapsedMs = 0L
@@ -333,6 +336,9 @@ internal object Esp32CanClient {
         }
         hsVehicleDecoder.accept(frame)
         swVehicleDecoder.accept(frame)
+        if (frame.bus == Esp32CanBus.HS_CAN && profile.carries(frame, CanSignals.WHEEL_SPEED_RL_KMH)) {
+            hsVehicleDecoder.signals.wheelSpeeds?.let { RearWheelYaw.add(it.rearLeftKmh, it.rearRightKmh) }
+        }
         val now = SystemClock.elapsedRealtime()
         // The BCM sends its turn-lamp frame once per flash: it is the real lamps' edge.
         if (frame.bus == Esp32CanBus.SW_CAN && profile.carries(frame, CanSignals.TURN_LAMPS) &&
@@ -351,6 +357,18 @@ internal object Esp32CanClient {
             now - hsFuelUpdatedElapsedMs > HS_FUEL_FALLBACK_TIMEOUT_MS
         ) {
             swVehicleDecoder.signals.fuelRawByte?.let(FuelRangeEstimator::updateHsFuelRawByte)
+        }
+        if (frame.bus == Esp32CanBus.SW_CAN && profile.carries(frame, CanSignals.INJECTED_FUEL_COUNTER)) {
+            swVehicleDecoder.signals.let { signals ->
+                signals.injectedFuelCounter?.let {
+                    injectedFuelMeter.accept(it, FuelRangeEstimator.state.value.injectedMlPerCount, now)
+                    FuelRangeEstimator.updateInjectedFuelCounter(
+                        it,
+                        signals.injectionCut,
+                        injectedFuelMeter.totalLiters ?: 0.0,
+                    )
+                }
+            }
         }
         if (frame.bus == Esp32CanBus.HS_CAN && profile.carries(frame, CanSignals.ODOMETER_KM)) {
             hsOdometerUpdatedElapsedMs = now
@@ -549,6 +567,8 @@ internal object Esp32CanClient {
             swCentralControlAction = swSignals.centralControlAction,
             swOdometerKm = swSignals.odometerKm,
             swFuelRawByte = swSignals.fuelRawByte,
+            swFuelRateLitersPerHour = injectedFuelMeter.litersPerHour(SystemClock.elapsedRealtime()),
+            swInjectedLitersTotal = injectedFuelMeter.totalLiters,
             outdoorTemperatureCelsius = hsSignals.outdoorTemperatureCelsius ?: swSignals.outdoorTemperatureCelsius,
             swBatteryVoltage = swSignals.batteryVoltage,
             swIgnitionKeyIndex = swSignals.ignitionKeyIndex,
@@ -627,6 +647,8 @@ internal object Esp32CanClient {
             swCentralControlAction = null,
             swOdometerKm = null,
             swFuelRawByte = null,
+            swFuelRateLitersPerHour = null,
+            swInjectedLitersTotal = null,
             outdoorTemperatureCelsius = null,
             swBatteryVoltage = null,
             swIgnitionKeyIndex = null,

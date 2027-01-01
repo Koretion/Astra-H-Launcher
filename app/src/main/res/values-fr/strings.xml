@@ -351,6 +351,7 @@
     <string name="trips_distance">DISTANCE</string>
     <string name="trips_average">MOYENNE</string>
     <string name="trips_consumption">CONSOMMATION</string>
+    <string name="trips_cost">COÛT</string>
     <string name="trips_back">‹ RETOUR À L\'HISTORIQUE</string>
     <string name="trips_driver">Conducteur : %1$s</string>
     <string name="trips_average_speed">VITESSE MOYENNE</string>
@@ -847,6 +848,7 @@
     <string name="fuelsrc_unconfirmed">Aucun niveau confirmé</string>
     <string name="fuelsrc_saved">Enregistré</string>
     <string name="fuelsrc_hs">GMLAN-USB %1$s · estimé</string>
+    <string name="fuelsrc_counter">Compteur d\'injection</string>
     <string name="fuelsrc_distance">Compteur et consommation · jauge incohérente</string>
     <string name="fuelsrc_refuel">Plein enregistré · estimé</string>
     <string name="comfort_outside_source">QF / météo</string>
@@ -1075,4 +1077,20 @@
     <string name="settings_search_hint">Rechercher dans les réglages</string>
     <string name="settings_search_results">%1$d résultats</string>
     <string name="settings_search_empty">Aucun réglage ne correspond à « %1$s »</string>
+    <string name="energy_amount_paid">Montant payé (facultatif)</string>
+    <string name="energy_km_since_full">Km depuis le plein précédent (facultatif)</string>
+    <string name="energy_correct_refuel">CORRIGER LE DERNIER PLEIN</string>
+    <string name="energy_correct_refuel_hint">Modifie litres, prix ou station sans remettre les compteurs à zéro</string>
+    <string name="energy_tank_consumption">Consommation entre pleins</string>
+    <string name="energy_tank_consumption_hint">Mesurée à la pompe ; sert à l\'autonomie</string>
+    <string name="energy_burnt_since_full">Consommé depuis le plein</string>
+    <string name="cooling_system">Refroidissement</string>
+    <string name="cooling_ok">Normal</string>
+    <string name="cooling_cold">Reste froid</string>
+    <string name="cooling_hot">Surchauffe</string>
+    <string name="cooling_hint">Avertit si le moteur refroidit en roulant ou surchauffe</string>
+    <string name="cooling_cold_title">MOTEUR TROP FROID : %1$s</string>
+    <string name="cooling_cold_text">Il ne chauffe pas en roulant. Faire contrôler le thermostat</string>
+    <string name="cooling_hot_title">SURCHAUFFE MOTEUR : %1$s</string>
+    <string name="cooling_hot_text">Arrêtez-vous en lieu sûr et coupez le moteur. N\'ouvrez pas le bouchon à chaud</string>
 </resources>

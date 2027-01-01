@@ -351,6 +351,7 @@
     <string name="trips_distance">DISTÂNCIA</string>
     <string name="trips_average">MÉDIA</string>
     <string name="trips_consumption">CONSUMO</string>
+    <string name="trips_cost">CUSTO</string>
     <string name="trips_back">‹ VOLTAR AO HISTÓRICO</string>
     <string name="trips_driver">Condutor: %1$s</string>
     <string name="trips_average_speed">VELOCIDADE MÉDIA</string>
@@ -847,6 +848,7 @@
     <string name="fuelsrc_unconfirmed">Sem nível confirmado</string>
     <string name="fuelsrc_saved">Guardado</string>
     <string name="fuelsrc_hs">GMLAN-USB %1$s · estimado</string>
+    <string name="fuelsrc_counter">Contador de injeção</string>
     <string name="fuelsrc_distance">Conta-quilómetros e consumo · sensor incoerente</string>
     <string name="fuelsrc_refuel">Abastecimento registado · estimado</string>
     <string name="comfort_outside_source">QF / meteorologia</string>
@@ -1075,4 +1077,20 @@
     <string name="settings_search_hint">Pesquisar nas definições</string>
     <string name="settings_search_results">%1$d resultados</string>
     <string name="settings_search_empty">Nada nas definições corresponde a «%1$s»</string>
+    <string name="energy_amount_paid">Valor pago (opcional)</string>
+    <string name="energy_km_since_full">Km desde o depósito cheio anterior (opcional)</string>
+    <string name="energy_correct_refuel">CORRIGIR ÚLTIMO ABASTECIMENTO</string>
+    <string name="energy_correct_refuel_hint">Altera litros, preço ou posto sem reiniciar os contadores</string>
+    <string name="energy_tank_consumption">Consumo entre depósitos cheios</string>
+    <string name="energy_tank_consumption_hint">Medido na bomba; usado na autonomia</string>
+    <string name="energy_burnt_since_full">Gasto desde o depósito cheio</string>
+    <string name="cooling_system">Arrefecimento</string>
+    <string name="cooling_ok">Normal</string>
+    <string name="cooling_cold">Fica frio</string>
+    <string name="cooling_hot">Sobreaquecido</string>
+    <string name="cooling_hint">Avisa se o motor arrefece em andamento ou aquece demais</string>
+    <string name="cooling_cold_title">MOTOR DEMASIADO FRIO: %1$s</string>
+    <string name="cooling_cold_text">Não aquece em andamento. Convém verificar o termóstato</string>
+    <string name="cooling_hot_title">MOTOR MUITO QUENTE: %1$s</string>
+    <string name="cooling_hot_text">Pare em segurança e desligue o motor. Não abra a tampa a quente</string>
 </resources>

@@ -351,6 +351,7 @@
     <string name="trips_distance">DYSTANS</string>
     <string name="trips_average">ŚREDNIA</string>
     <string name="trips_consumption">ZUŻYCIE</string>
+    <string name="trips_cost">KOSZT</string>
     <string name="trips_back">‹ WRÓĆ DO HISTORII</string>
     <string name="trips_driver">Kierowca: %1$s</string>
     <string name="trips_average_speed">ŚREDNIA PRĘDKOŚĆ</string>
@@ -847,6 +848,7 @@
     <string name="fuelsrc_unconfirmed">Brak potwierdzonego poziomu</string>
     <string name="fuelsrc_saved">Zapisany</string>
     <string name="fuelsrc_hs">GMLAN-USB %1$s · szacunkowo</string>
+    <string name="fuelsrc_counter">Licznik wtrysku</string>
     <string name="fuelsrc_distance">Licznik i zużycie · czujnik paliwa niespójny</string>
     <string name="fuelsrc_refuel">Zapisane tankowanie · szacunkowo</string>
     <string name="comfort_outside_source">QF / pogoda</string>
@@ -1075,4 +1077,20 @@
     <string name="settings_search_hint">Szukaj w ustawieniach</string>
     <string name="settings_search_results">Wyniki: %1$d</string>
     <string name="settings_search_empty">Żadne ustawienie nie pasuje do „%1$s”</string>
+    <string name="energy_amount_paid">Zapłacona kwota (opcjonalnie)</string>
+    <string name="energy_km_since_full">Km od poprzedniego pełnego baku (opcjonalnie)</string>
+    <string name="energy_correct_refuel">POPRAW OSTATNIE TANKOWANIE</string>
+    <string name="energy_correct_refuel_hint">Zmienia litry, cenę lub stację bez zerowania liczników</string>
+    <string name="energy_tank_consumption">Zużycie między pełnymi bakami</string>
+    <string name="energy_tank_consumption_hint">Mierzone przy dystrybutorze; do zasięgu</string>
+    <string name="energy_burnt_since_full">Zużyte od pełnego baku</string>
+    <string name="cooling_system">Układ chłodzenia</string>
+    <string name="cooling_ok">Normalnie</string>
+    <string name="cooling_cold">Niedogrzany</string>
+    <string name="cooling_hot">Przegrzany</string>
+    <string name="cooling_hint">Ostrzega, gdy silnik stygnie podczas jazdy lub się przegrzewa</string>
+    <string name="cooling_cold_title">SILNIK ZBYT ZIMNY: %1$s</string>
+    <string name="cooling_cold_text">Nie nagrzewa się podczas jazdy. Sprawdź termostat</string>
+    <string name="cooling_hot_title">SILNIK PRZEGRZANY: %1$s</string>
+    <string name="cooling_hot_text">Zatrzymaj się bezpiecznie i wyłącz silnik. Nie otwieraj korka na gorąco</string>
 </resources>

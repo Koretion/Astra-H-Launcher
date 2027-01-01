@@ -351,6 +351,7 @@
     <string name="trips_distance">DISTANCIA</string>
     <string name="trips_average">MEDIA</string>
     <string name="trips_consumption">CONSUMO</string>
+    <string name="trips_cost">COSTE</string>
     <string name="trips_back">‹ VOLVER AL HISTORIAL</string>
     <string name="trips_driver">Conductor: %1$s</string>
     <string name="trips_average_speed">VELOCIDAD MEDIA</string>
@@ -847,6 +848,7 @@
     <string name="fuelsrc_unconfirmed">Sin nivel confirmado</string>
     <string name="fuelsrc_saved">Guardado</string>
     <string name="fuelsrc_hs">GMLAN-USB %1$s · estimado</string>
+    <string name="fuelsrc_counter">Contador de inyección</string>
     <string name="fuelsrc_distance">Odómetro y consumo · aforador incoherente</string>
     <string name="fuelsrc_refuel">Repostaje registrado · estimado</string>
     <string name="comfort_outside_source">QF / meteorología</string>
@@ -1075,4 +1077,20 @@
     <string name="settings_search_hint">Buscar en ajustes</string>
     <string name="settings_search_results">%1$d resultados</string>
     <string name="settings_search_empty">Nada en ajustes coincide con «%1$s»</string>
+    <string name="energy_amount_paid">Importe pagado (opcional)</string>
+    <string name="energy_km_since_full">Km desde el lleno anterior (opcional)</string>
+    <string name="energy_correct_refuel">CORREGIR ÚLTIMO REPOSTAJE</string>
+    <string name="energy_correct_refuel_hint">Cambia litros, precio o gasolinera sin reiniciar los contadores</string>
+    <string name="energy_tank_consumption">Consumo entre llenos</string>
+    <string name="energy_tank_consumption_hint">Medido en el surtidor; se usa en la autonomía</string>
+    <string name="energy_burnt_since_full">Gastado desde el lleno</string>
+    <string name="cooling_system">Refrigeración</string>
+    <string name="cooling_ok">Normal</string>
+    <string name="cooling_cold">Se queda frío</string>
+    <string name="cooling_hot">Sobrecalentado</string>
+    <string name="cooling_hint">Avisa si el motor se enfría en marcha o se calienta demasiado</string>
+    <string name="cooling_cold_title">MOTOR DEMASIADO FRÍO: %1$s</string>
+    <string name="cooling_cold_text">No coge temperatura en marcha. Conviene revisar el termostato</string>
+    <string name="cooling_hot_title">MOTOR MUY CALIENTE: %1$s</string>
+    <string name="cooling_hot_text">Para en un lugar seguro y apaga el motor. No abras el tapón en caliente</string>
 </resources>

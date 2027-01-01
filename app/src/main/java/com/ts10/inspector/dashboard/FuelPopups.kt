@@ -38,6 +38,7 @@ import com.ts10.inspector.ui.LauncherLayout
 import com.ts10.inspector.vehicle.fuel.FuelRangeEstimator
 import com.ts10.inspector.vehicle.fuel.FuelTrackingRepository
 import com.ts10.inspector.vehicle.fuel.PendingRefuel
+import com.ts10.inspector.vehicle.fuel.litersFromAmount
 import java.util.Locale
 
 @Composable
@@ -125,12 +126,18 @@ private fun RefuelDetectedDialog(
         mutableStateOf(String.format(Locale.US, "%.1f", pending.estimatedLiters))
     }
     var priceText by remember(pending.detectedAtMillis) { mutableStateOf("") }
+    var amountText by remember(pending.detectedAtMillis) { mutableStateOf("") }
+    fun updateLitersFromAmount() {
+        litersFromAmount(amountText.replace(',', '.').toFloatOrNull(), priceText.replace(',', '.').toFloatOrNull())
+            ?.let { litersText = String.format(Locale.US, "%.2f", it) }
+    }
     var stationText by remember(pending.detectedAtMillis) { mutableStateOf("") }
     var filledToFull by remember(pending.detectedAtMillis) { mutableStateOf(true) }
     LaunchedEffect(pending.station) {
         pending.station?.let { station ->
             stationText = station.name
             priceText = station.pricePerLiter?.let { String.format(Locale.US, "%.3f", it) }.orEmpty()
+            updateLitersFromAmount()
         }
     }
     val liters = litersText.replace(',', '.').toFloatOrNull()
@@ -154,15 +161,36 @@ private fun RefuelDetectedDialog(
                 color = colors.muted,
                 fontSize = layout.sp(8),
             )
-            OutlinedTextField(
-                value = litersText,
-                onValueChange = { if (it.length <= 5 && it.all { char -> char.isDigit() || char == ',' || char == '.' }) litersText = it },
-                label = { Text(stringResource(R.string.fuel_litres_added)) },
-                suffix = { Text("L") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(layout.dp(8))) {
+                OutlinedTextField(
+                    value = litersText,
+                    onValueChange = {
+                        if (it.length <= 5 && it.all { char -> char.isDigit() || char == ',' || char == '.' }) {
+                            litersText = it
+                            amountText = ""
+                        }
+                    },
+                    label = { Text(stringResource(R.string.fuel_litres_added)) },
+                    suffix = { Text("L") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = {
+                        if (it.length <= 6 && it.all { char -> char.isDigit() || char == ',' || char == '.' }) {
+                            amountText = it
+                            updateLitersFromAmount()
+                        }
+                    },
+                    label = { Text(stringResource(R.string.energy_amount_paid)) },
+                    suffix = { Text("EUR") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(layout.dp(8))) {
                 OutlinedTextField(
                     value = stationText,
@@ -173,7 +201,7 @@ private fun RefuelDetectedDialog(
                 )
                 OutlinedTextField(
                     value = priceText,
-                    onValueChange = { if (it.length <= 6 && it.all { char -> char.isDigit() || char == ',' || char == '.' }) priceText = it },
+                    onValueChange = { if (it.length <= 6 && it.all { char -> char.isDigit() || char == ',' || char == '.' }) { priceText = it; updateLitersFromAmount() } },
                     label = { Text("EUR/L") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

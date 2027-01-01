@@ -351,6 +351,7 @@
     <string name="trips_distance">STRECKE</string>
     <string name="trips_average">SCHNITT</string>
     <string name="trips_consumption">VERBRAUCH</string>
+    <string name="trips_cost">KOSTEN</string>
     <string name="trips_back">‹ ZURÜCK ZUM VERLAUF</string>
     <string name="trips_driver">Fahrer: %1$s</string>
     <string name="trips_average_speed">DURCHSCHNITTSGESCHW.</string>
@@ -847,6 +848,7 @@
     <string name="fuelsrc_unconfirmed">Kein bestätigter Füllstand</string>
     <string name="fuelsrc_saved">Gespeichert</string>
     <string name="fuelsrc_hs">GMLAN-USB %1$s · geschätzt</string>
+    <string name="fuelsrc_counter">Einspritzzähler</string>
     <string name="fuelsrc_distance">Kilometerstand und Verbrauch · Tankgeber unplausibel</string>
     <string name="fuelsrc_refuel">Erfasster Tankvorgang · geschätzt</string>
     <string name="comfort_outside_source">QF / Wetter</string>
@@ -1075,4 +1077,20 @@
     <string name="settings_search_hint">Einstellungen durchsuchen</string>
     <string name="settings_search_results">%1$d Ergebnisse</string>
     <string name="settings_search_empty">Nichts in den Einstellungen passt zu „%1$s“</string>
+    <string name="energy_amount_paid">Bezahlter Betrag (optional)</string>
+    <string name="energy_km_since_full">Km seit der letzten Volltankung (optional)</string>
+    <string name="energy_correct_refuel">LETZTE TANKUNG KORRIGIEREN</string>
+    <string name="energy_correct_refuel_hint">Ändert Liter, Preis oder Tankstelle, ohne die Zähler zurückzusetzen</string>
+    <string name="energy_tank_consumption">Verbrauch zwischen Volltankungen</string>
+    <string name="energy_tank_consumption_hint">An der Zapfsäule; für die Reichweite genutzt</string>
+    <string name="energy_burnt_since_full">Verbrannt seit Volltanken</string>
+    <string name="cooling_system">Kühlsystem</string>
+    <string name="cooling_ok">Normal</string>
+    <string name="cooling_cold">Bleibt kalt</string>
+    <string name="cooling_hot">Überhitzt</string>
+    <string name="cooling_hint">Warnt, wenn der Motor während der Fahrt auskühlt oder überhitzt</string>
+    <string name="cooling_cold_title">MOTOR ZU KALT: %1$s</string>
+    <string name="cooling_cold_text">Wird während der Fahrt nicht warm. Thermostat prüfen lassen</string>
+    <string name="cooling_hot_title">MOTOR ÜBERHITZT: %1$s</string>
+    <string name="cooling_hot_text">Sicher anhalten und Motor abstellen. Kühlerdeckel nicht heiß öffnen</string>
 </resources>

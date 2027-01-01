@@ -19,6 +19,7 @@ import com.ts10.inspector.panel.PanelApplicationSession
 import com.ts10.inspector.panel.launchApplicationInContentArea
 import com.ts10.inspector.panel.panelAutomaticRestoreBlockReason
 import com.ts10.inspector.settings.DashboardPreferences
+import com.ts10.inspector.vehicle.can.Esp32CanClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -76,6 +77,7 @@ internal object MediaRuntime {
     private var heldMediaFocusRequest: AudioFocusRequest? = null
     private var mediaPlaybackResumeJob: Job? = null
     private var playbackStartJob: Job? = null
+    private var ignitionWaitJob: Job? = null
     private var playbackStartedByButton = false
     private var lastPlayingPackage: String? = null
     private var lastSessionLostElapsedMs = 0L
@@ -502,6 +504,7 @@ internal object MediaRuntime {
         }
         lastStartupAutoPlayElapsedMs = now
         playbackStartedByButton = false
+        if (trigger != TRIGGER_PROCESS_START) ignitionWaitJob?.cancel()
         playbackStartJob = LauncherStore.scope.launch {
             delay(AUTO_PLAY_START_DELAY_MS)
             // La ROM también reinicia el proceso al quitar el contacto: con la pantalla apagada el
@@ -528,18 +531,33 @@ internal object MediaRuntime {
     }
 
     /**
-     * Tras quitar el contacto la ROM mata las apps y congela el proceso nuevo a medio arrancar. Al
-     * volver a dar el contacto, ACC_ON se emite antes de que haya receptores registrados y se
-     * pierde (23/12): el arranque se deduce de que el último apagado quedó sin atender.
+     * Tras quitar el contacto la ROM mata las apps y congela el proceso nuevo. Al volver a dar el
+     * contacto ACC_ON suele llegar, pero a veces se pierde (23/12). El arranque no puede intentarse
+     * ya: el coche sigue apagado y se gastaba despertando Spotify antes de la congelación (31/12).
      */
     fun autoPlayAfterMissedCarStart(context: Context) {
-        if (mediaStatePreferences(context).getBoolean(KEY_AUTO_PLAY_PENDING, false)) {
-            autoPlayOnCarStart(context, TRIGGER_PROCESS_START)
+        val appContext = context.applicationContext
+        if (!mediaStatePreferences(appContext).getBoolean(KEY_AUTO_PLAY_PENDING, false)) return
+        ignitionWaitJob?.cancel()
+        ignitionWaitJob = LauncherStore.scope.launch {
+            TelemetryLog.event("MEDIA_AUTOPLAY", "waiting for ignition")
+            val wait = IgnitionWait()
+            val power = appContext.getSystemService(PowerManager::class.java)
+            while (!wait.accept(SystemClock.elapsedRealtime(), power?.isInteractive != false, isEngineRunning())) {
+                delay(IGNITION_POLL_MS)
+            }
+            autoPlayOnCarStart(appContext, TRIGGER_PROCESS_START)
         }
+    }
+
+    private fun isEngineRunning(): Boolean = Esp32CanClient.state.value.let { can ->
+        can.connected && (can.hsEngineRpm ?: 0) > MIN_ENGINE_RPM &&
+            SystemClock.elapsedRealtime() - can.hsEngineUpdatedElapsedMs <= ENGINE_SIGNAL_MAX_AGE_MS
     }
 
     fun onAccessoryOff(context: Context) {
         playbackStartJob?.cancel()
+        ignitionWaitJob?.cancel()
         lastStartupAutoPlayElapsedMs = 0L
         lastPlayingPackage = null
         setAutoPlayPending(context, true)
@@ -556,6 +574,7 @@ internal object MediaRuntime {
     /** El usuario toma el mando: tampoco debe sonar sola si el proceso se reinicia después. */
     private fun cancelPlaybackStart(context: Context) {
         playbackStartJob?.cancel()
+        ignitionWaitJob?.cancel()
         setAutoPlayPending(context, false)
     }
 
@@ -602,6 +621,8 @@ internal object MediaRuntime {
         var mediaButtonSent = false
         var openedInPanel = false
         var panelToRestore: String? = null
+        var openedAttempt = 0
+        var loggedState: String? = null
         for (attempt in 1..AUTO_PLAY_ATTEMPTS) {
             if (isPlaying()) {
                 TelemetryLog.event(
@@ -623,6 +644,18 @@ internal object MediaRuntime {
                 return
             }
             val controller = mediaControllers.firstOrNull { it.packageName == packageName }
+            val playback = controller?.playbackState
+            val stateSummary = "session=${controller != null} state=${playback?.state ?: "--"} " +
+                "error=${playback?.errorMessage ?: "--"} metadata=${controller?.metadata != null}"
+            if (stateSummary != loggedState) {
+                loggedState = stateSummary
+                TelemetryLog.event("MEDIA_AUTOPLAY", "attempt=$attempt $stateSummary")
+            }
+            // Spotify puede tardar más en arrancar, pero el navegador no debe quedarse tapado.
+            if (panelToRestore != null && attempt - openedAttempt >= PANEL_BORROWED_ATTEMPTS) {
+                restorePanelAfterAutoPlay(appContext, packageName, panelToRestore)
+                panelToRestore = null
+            }
             val step = nextPlaybackStep(
                 hasSession = controller != null,
                 buffering = controller?.playbackState?.state == PlaybackState.STATE_BUFFERING,
@@ -633,7 +666,12 @@ internal object MediaRuntime {
             )
             when (step) {
                 PlaybackStep.WAIT -> Unit
-                PlaybackStep.PLAY -> runCatching { controller?.transportControls?.play() }
+                // Una sesión que ignora play() a veces atiende el botón multimedia.
+                PlaybackStep.PLAY -> if (attempt % MEDIA_BUTTON_EVERY_ATTEMPTS == 0) {
+                    sendMediaButtonToPackage(appContext, packageName, KeyEvent.KEYCODE_MEDIA_PLAY)
+                } else {
+                    runCatching { controller?.transportControls?.play() }
+                }
                 PlaybackStep.MEDIA_BUTTON -> {
                     mediaButtonSent = true
                     sendMediaButtonToPackage(appContext, packageName, KeyEvent.KEYCODE_MEDIA_PLAY)
@@ -642,6 +680,7 @@ internal object MediaRuntime {
                     val blockReason = panelAutomaticRestoreBlockReason(appContext)
                     if (blockReason == null) {
                         openedInPanel = true
+                        openedAttempt = attempt
                         panelToRestore = PanelApplicationSession.rememberedPackage(appContext)
                             ?: DashboardPreferences.current(appContext).navigationPackage
                         TelemetryLog.event(
@@ -850,7 +889,13 @@ internal object MediaRuntime {
     /** Tras ACC_ON la ROM restaura su tarea y su audio en unos segundos; no pisarla. */
     private const val AUTO_PLAY_START_DELAY_MS = 8_000L
     private const val AUTO_PLAY_RETRY_MS = 2_000L
-    private const val AUTO_PLAY_ATTEMPTS = 16
+    private const val AUTO_PLAY_ATTEMPTS = 30
+    /** Unos 20 s con la app de música ocupando el panel. */
+    private const val PANEL_BORROWED_ATTEMPTS = 10
+    private const val MEDIA_BUTTON_EVERY_ATTEMPTS = 3
+    private const val IGNITION_POLL_MS = 1_000L
+    private const val ENGINE_SIGNAL_MAX_AGE_MS = 3_000L
+    private const val MIN_ENGINE_RPM = 400
     /** Unos 10 s de margen: antes, Waze aún se está colocando en el panel. */
     private const val AUTO_PLAY_OPEN_ATTEMPT = 6
     private const val BUTTON_OPEN_ATTEMPT = 3

@@ -25,11 +25,13 @@ import com.ts10.inspector.vehicle.BatteryMaintenancePreferences
 import com.ts10.inspector.vehicle.SpeedWarningPreferences
 import com.ts10.inspector.vehicle.VehicleMileageTracker
 import com.ts10.inspector.vehicle.VehicleSignalHub
+import com.ts10.inspector.vehicle.VehicleSignalSource
 import com.ts10.inspector.vehicle.can.Esp32CanClient
+import com.ts10.inspector.vehicle.CoolingStatus
+import com.ts10.inspector.vehicle.EngineCoolingMonitor
 import com.ts10.inspector.vehicle.fuel.FuelRangeEstimator
 import com.ts10.inspector.vehicle.obd.Obd2Client
 import com.ts10.inspector.vehicle.obd.calculateConsumptionLitersPer100Km
-import com.ts10.inspector.vehicle.obd.effectiveFuelRateLitersPerHour
 import java.util.Locale
 
 @Composable
@@ -78,11 +80,13 @@ internal fun EngineSection(layout: LauncherLayout, width: Float, height: Float) 
     val profiles by DriverProfilePreferences.get(context).state.collectAsStateWithLifecycle()
     val launcher by LauncherRuntime.state.collectAsStateWithLifecycle()
     val diagnostics by LauncherRuntime.diagnostics.collectAsStateWithLifecycle()
+    val cooling by EngineCoolingMonitor.state.collectAsStateWithLifecycle()
     val fuel by FuelRangeEstimator.state.collectAsStateWithLifecycle()
     val mileage by VehicleMileageTracker.state.collectAsStateWithLifecycle()
     val speedWarningPreferences = remember(context) { SpeedWarningPreferences.get(context) }
     val speedWarning by speedWarningPreferences.state.collectAsStateWithLifecycle()
-    val effectiveFuelRate = effectiveFuelRateLitersPerHour(obd)
+    val effectiveFuelRate = signals.fuelRateLitersPerHour?.value
+    val countedFuelRate = signals.fuelRateLitersPerHour?.source == VehicleSignalSource.SW_CAN
     val effectiveConsumption = calculateConsumptionLitersPer100Km(effectiveFuelRate, launcher.speedKmh)
     var confirmClear by remember { mutableStateOf(false) }
     LazyColumn(modifier = Modifier.size(layout.dp(width), layout.dp(height))) {
@@ -92,6 +96,24 @@ internal fun EngineSection(layout: LauncherLayout, width: Float, height: Float) 
             MetricRow(stringResource(R.string.metric_range), fuel.rangeKm?.let { formats.distanceText(it, 0) } ?: stringResource(R.string.common_pending), fuel.fuelSource.text(), layout)
             MetricRow(stringResource(R.string.metric_rpm), signals.engineRpm?.let { "${it.value} rpm" } ?: diagnostics.engineRpm.takeUnless { it == "No data" } ?: stringResource(R.string.common_no_data), signals.engineRpm?.source?.label ?: "CAN Box", layout)
             MetricRow(stringResource(R.string.metric_coolant), signals.coolantCelsius?.let { formats.temperatureText(it.value) } ?: stringResource(R.string.common_pending), signals.coolantCelsius?.source?.label ?: "GMLAN-USB HS-CAN / OBD2 PID 05", layout)
+            MetricRow(
+                stringResource(R.string.cooling_system),
+                stringResource(
+                    when (cooling.status) {
+                        CoolingStatus.NORMAL -> R.string.cooling_ok
+                        CoolingStatus.RUNS_COLD -> R.string.cooling_cold
+                        CoolingStatus.OVERHEATING -> R.string.cooling_hot
+                    },
+                ),
+                stringResource(
+                    when (cooling.status) {
+                        CoolingStatus.NORMAL -> R.string.cooling_hint
+                        CoolingStatus.RUNS_COLD -> R.string.cooling_cold_text
+                        CoolingStatus.OVERHEATING -> R.string.cooling_hot_text
+                    },
+                ),
+                layout,
+            )
             MetricRow(
                 stringResource(R.string.metric_oil),
                 obd.oilCelsius?.let { formats.temperatureText(it) }
@@ -108,7 +130,7 @@ internal fun EngineSection(layout: LauncherLayout, width: Float, height: Float) 
                 effectiveConsumption?.let { formats.consumptionText(it) }
                     ?: effectiveFuelRate?.let { String.format(Locale.getDefault(), "%.2f L/h", it) }
                     ?: stringResource(R.string.common_pending),
-                if (effectiveConsumption != null) "MAF/caudal + ${launcher.speedSource}" else stringResource(R.string.metric_idle_flow),
+                if (effectiveConsumption != null) "${if (countedFuelRate) stringResource(R.string.fuelsrc_counter) else "MAF"} + ${launcher.speedSource}" else stringResource(R.string.metric_idle_flow),
                 layout,
             )
             MetricRow(stringResource(R.string.metric_air_flow), obd.massAirFlowGps?.let { String.format(Locale.getDefault(), "%.2f g/s", it) } ?: stringResource(R.string.common_pending), "OBD2 PID 10", layout)
@@ -117,10 +139,10 @@ internal fun EngineSection(layout: LauncherLayout, width: Float, height: Float) 
             }
             MetricRow(
                 stringResource(R.string.metric_fuel_flow),
-                (obd.fuelRateLitersPerHour ?: obd.estimatedFuelRateLitersPerHour)?.let {
+                effectiveFuelRate?.let {
                     String.format(Locale.getDefault(), "%.2f L/h", it)
                 } ?: stringResource(R.string.common_pending),
-                if (obd.fuelRateLitersPerHour != null) "OBD2 PID 5E" else stringResource(R.string.metric_estimated_maf),
+                if (countedFuelRate) stringResource(R.string.fuelsrc_counter) else if (obd.fuelRateLitersPerHour != null) "OBD2 PID 5E" else stringResource(R.string.metric_estimated_maf),
                 layout,
             )
         } }

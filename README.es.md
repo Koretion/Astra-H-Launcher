@@ -66,6 +66,8 @@ Tomadas en una TS10 real en un Opel Astra H. El mapa está difuminado y el nombr
   conducción inglesa espeja la distribución.
 - **Vehículo:** velocidad, RPM, temperaturas, batería, puertas, cierre, luces, intermitentes,
   freno de mano, autonomía y consumo, con una vista 3D del coche que refleja su estado.
+- **Combustible y motor:** litros restantes y consumo con el contador de inyección del propio coche,
+  coste de cada trayecto y avisos si el motor se sobrecalienta o no llega a calentarse.
 - **Clima y multimedia:** climatización de la radio, radio FM, sesiones multimedia de Android y
   Spotify.
 - **Teléfono:** llamadas Bluetooth a través de la radio.

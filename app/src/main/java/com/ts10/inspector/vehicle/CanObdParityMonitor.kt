@@ -55,10 +55,10 @@ internal fun buildCanObdParityReport(
             if (fuel.fuelPercent != null) "CAN fuel sender validated; estimated conversion" else "No frame",
         ),
         CanObdParityItem("Air flow", obd.massAirFlowGps.value("g/s"), "--", "Not identified yet"),
-        CanObdParityItem("Fuel flow", obd.fuelRateLitersPerHour.value("L/h"), "--", "Not identified yet"),
+        CanObdParityItem("Fuel flow", obd.fuelRateLitersPerHour.value("L/h"), can.swFuelRateLitersPerHour?.let { "%.2f L/h".format(Locale.US, it) } ?: "--", if (can.swFuelRateLitersPerHour != null) "SW-CAN injection counter" else "No frame"),
         CanObdParityItem("Consumption", obd.consumptionLitersPer100Km.value("L/100"), "--", "Derived; needs CAN speed and flow"),
     )
-    val validated = listOf(directHsSpeed, can.hsEngineRpm, can.hsCoolantCelsius, fuel.fuelPercent).count { it != null }
+    val validated = listOf(directHsSpeed, can.hsEngineRpm, can.hsCoolantCelsius, fuel.fuelPercent, can.swFuelRateLitersPerHour).count { it != null }
     return CanObdParityReport(items, validated, items.size)
 }
 

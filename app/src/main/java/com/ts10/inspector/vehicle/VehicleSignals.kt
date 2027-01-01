@@ -39,6 +39,8 @@ internal data class VehicleSignals(
     val coolantCelsius: VehicleSignal<Int>? = null,
     val batteryVoltage: VehicleSignal<Float>? = null,
     val fuelRateLitersPerHour: VehicleSignal<Float>? = null,
+    /** Running total of the injection counter; only its differences mean something. */
+    val injectedLitersTotal: Double? = null,
     val steeringAngleDegrees: VehicleSignal<Float>? = null,
     val clutchPressed: Boolean? = null,
     val cruiseActive: Boolean? = null,
@@ -68,8 +70,10 @@ internal fun fuseVehicleSignals(can: Esp32CanState, obd: Obd2State): VehicleSign
         ),
         batteryVoltage = firstSignal(can.swBatteryVoltage to VehicleSignalSource.SW_CAN),
         fuelRateLitersPerHour = firstSignal(
+            can.swFuelRateLitersPerHour to VehicleSignalSource.SW_CAN,
             effectiveFuelRateLitersPerHour(obd).takeIf { obdLive } to VehicleSignalSource.OBD2,
         ),
+        injectedLitersTotal = can.swInjectedLitersTotal,
         steeringAngleDegrees = firstSignal(can.hsSteeringAngleDegrees to VehicleSignalSource.HS_CAN),
         clutchPressed = can.swClutchPressed,
         cruiseActive = can.swCruiseActive,

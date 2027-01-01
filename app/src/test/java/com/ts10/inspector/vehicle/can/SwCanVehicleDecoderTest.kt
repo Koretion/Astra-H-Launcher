@@ -161,6 +161,18 @@ class SwCanVehicleDecoderTest {
         assertEquals(true, decoder.signals.handbrake)
     }
 
+    @Test
+    fun `decodes injected fuel counter and ignores it until valid`() {
+        accept(0x130, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
+        assertEquals(null, decoder.signals.injectedFuelCounter)
+        accept(0x130, 0x00, 0x1E, 0x8E, 0x00, 0x00, 0x00, 0x00)
+        assertEquals(0x1E8E, decoder.signals.injectedFuelCounter)
+        assertEquals(false, decoder.signals.injectionCut)
+        accept(0x130, 0x02, 0x22, 0x0F, 0x00, 0x00, 0x00, 0x00)
+        assertEquals(0x220F, decoder.signals.injectedFuelCounter)
+        assertEquals(true, decoder.signals.injectionCut)
+    }
+
     private fun accept(identifier: Long, vararg data: Int) {
         decoder.accept(
             Esp32CanFrame(

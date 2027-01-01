@@ -596,7 +596,7 @@ internal object Obd2Client {
                 if (bytes.size >= 2) ((bytes[0] * 256) + bytes[1]) / 20f else null
             }
             var publishedSpeed: Int? = null
-            var publishedConsumption: Float? = null
+            var publishedFuelRate: Float? = null
             mutableState.update {
                 // A clone ELM327 can occasionally return NO DATA for one command while all
                 // surrounding PIDs are valid. Preserve the last good sample instead of making
@@ -614,7 +614,7 @@ internal object Obd2Client {
                 val effectiveFuelRate = stableFuelRate ?: estimatedFuelRate
                 val consumption = calculateConsumptionLitersPer100Km(effectiveFuelRate, stableSpeed)
                 publishedSpeed = stableSpeed
-                publishedConsumption = consumption
+                publishedFuelRate = effectiveFuelRate
                 it.copy(
                     connection = ObdConnectionState.CONNECTED,
                     status = UiText.of(R.string.obd_s_data_updated),
@@ -635,7 +635,7 @@ internal object Obd2Client {
                 )
             }
             fuel?.let(FuelRangeEstimator::updateObdFuelPercent)
-            FuelRangeEstimator.addConsumptionSample(publishedSpeed, publishedConsumption)
+            FuelRangeEstimator.addConsumptionSample(publishedSpeed, publishedFuelRate)
             cycle++
             delay(POLL_DELAY_MS)
         }

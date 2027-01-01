@@ -147,6 +147,27 @@ void main() {
 }
 """
 
+/** Pega la imagen guardada del coche, desplazada lo que se haya movido la cámara desde entonces. */
+internal const val LAYER_VERTEX_SHADER = """
+attribute vec2 aPosition;
+uniform vec2 uShift;
+uniform float uRows;
+varying highp vec2 vUv;
+void main() {
+    vUv = (aPosition * 0.5 + 0.5) * vec2(1.0, uRows);
+    gl_Position = vec4(aPosition + uShift, 0.0, 1.0);
+}
+"""
+
+internal const val LAYER_FRAGMENT_SHADER = """
+precision mediump float;
+uniform sampler2D uLayer;
+varying highp vec2 vUv;
+void main() {
+    gl_FragColor = texture2D(uLayer, vUv);
+}
+"""
+
 internal const val SHADOW_FRAGMENT_SHADER = """
 precision mediump float;
 uniform float uStrength;

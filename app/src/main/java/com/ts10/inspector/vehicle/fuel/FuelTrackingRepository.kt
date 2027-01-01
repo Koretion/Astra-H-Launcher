@@ -129,10 +129,12 @@ internal object FuelTrackingRepository {
         scope.launch { findOfficialStation(location, fuel, pending.detectedAtMillis) }
     }
 
-    @Synchronized
     fun dismissPending() {
-        mutableState.value = mutableState.value.copy(pendingRefuel = null)
-        persistPending()
+        synchronized(this) {
+            mutableState.value = mutableState.value.copy(pendingRefuel = null)
+            persistPending()
+        }
+        FuelRangeEstimator.discardPendingRefuel()
     }
 
     @Synchronized
@@ -141,9 +143,10 @@ internal object FuelTrackingRepository {
         filledToFull: Boolean,
         pricePerLiter: Float?,
         stationName: String?,
+        kmSinceFull: Double? = null,
     ): Boolean {
         if (liters !in 0.1f..80f || pricePerLiter?.let { it !in 0.1f..5f } == true) return false
-        if (!FuelRangeEstimator.recordRefuel(liters, filledToFull)) return false
+        if (!FuelRangeEstimator.recordRefuel(liters, filledToFull, kmSinceFull)) return false
         val entry = RefuelEntry(
             timestampMillis = System.currentTimeMillis(),
             liters = liters,
@@ -157,6 +160,24 @@ internal object FuelTrackingRepository {
             history = (listOf(entry) + mutableState.value.history).take(MAX_HISTORY),
         )
         persistAll()
+        return true
+    }
+
+    /** Keeps the date, fuel and full/partial type: only what was typed wrong changes. */
+    @Synchronized
+    fun correctLastRefuel(liters: Float, pricePerLiter: Float?, stationName: String?, kmSinceFull: Double?): Boolean {
+        val last = mutableState.value.history.firstOrNull() ?: return false
+        if (liters !in 0.1f..80f || pricePerLiter?.let { it !in 0.1f..5f } == true) return false
+        if (!FuelRangeEstimator.correctLastRefuel(last.liters, liters, last.filledToFull, kmSinceFull)) return false
+        val corrected = last.copy(
+            liters = liters,
+            pricePerLiter = pricePerLiter,
+            stationName = stationName?.trim()?.takeIf(String::isNotEmpty),
+        )
+        mutableState.value = mutableState.value.copy(
+            history = listOf(corrected) + mutableState.value.history.drop(1),
+        )
+        preferences()?.edit()?.putString(KEY_HISTORY, mutableState.value.history.toJson().toString())?.apply()
         return true
     }
 

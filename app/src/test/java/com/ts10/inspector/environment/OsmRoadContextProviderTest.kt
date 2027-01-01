@@ -18,6 +18,27 @@ class OsmRoadContextProviderTest {
     }
 
     @Test
+    fun `at road speed the query also asks for the motorway well ahead`() {
+        val query = buildOsmRoadQuery(40.0, -3.0, 300, 2_000)
+
+        assertTrue("way(around:2000,40.0000000,-3.0000000)[\"highway\"~\"^(motorway|trunk)(_link)?$\"];" in query)
+    }
+
+    @Test
+    fun `a small fallback reply keeps the motorway ahead but not old streets or far roads`() {
+        fun way(id: Long, highway: String, latitude: Double) = OsmRoadWay(
+            id, mapOf("highway" to highway, "maxspeed" to "100"),
+            listOf(OsmCoordinate(latitude, -4.0), OsmCoordinate(latitude + 0.002, -4.0)),
+        )
+        val known = listOf(
+            way(1, "motorway", 36.700), way(2, "motorway", 36.706), way(3, "residential", 36.706), way(4, "motorway", 36.9),
+        )
+        val merged = mergeMotorwayAhead(listOf(way(1, "motorway", 36.700)), known, OsmCoordinate(36.7, -4.0))
+
+        assertEquals(listOf(1L, 2L), merged.map { it.id })
+    }
+
+    @Test
     fun `parses drivable ways from official OSM map fallback`() {
         val xml = """
             <osm version="0.6">

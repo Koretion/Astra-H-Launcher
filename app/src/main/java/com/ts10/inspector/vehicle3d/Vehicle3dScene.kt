@@ -247,7 +247,7 @@ internal class Vehicle3dSceneAnimator {
     private var laneProgress = 1f
     private var initialized = false
 
-    /** Advances the animation; returns true while another frame is needed. */
+    /** Advances the animation; returns true while something moves (blinking lamps are not motion). */
     fun step(input: Vehicle3dSceneInput, dtSeconds: Float): Boolean {
         val dt = dtSeconds.coerceIn(0f, 0.25f)
         val target = vehicle3dCameraTarget(input)
@@ -314,7 +314,7 @@ internal class Vehicle3dSceneAnimator {
             showroom != showroomTarget || laneProgress < 1f
         val objectsMoving = stepRoadObjects(input.roadObjects, dt)
         return cameraMoving || partsMoving || objectsMoving || abs(metresPerSecond) > 0.05f ||
-            abs(wheelTarget - steeringWheelDegrees) > 0.5f || input.leftIndicator || input.rightIndicator
+            abs(wheelTarget - steeringWheelDegrees) > 0.5f
     }
 
     /** Local motion (post-multiplied onto the rest transform) for every animated node name. */

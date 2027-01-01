@@ -47,6 +47,7 @@ import com.ts10.inspector.vehicle.fuel.FuelRangeEstimator
 import com.ts10.inspector.vehicle.fuel.FuelTrackingRepository
 import com.ts10.inspector.vehicle.fuel.RefuelEntry
 import com.ts10.inspector.vehicle.fuel.VehicleFuel
+import com.ts10.inspector.vehicle.fuel.litersFromAmount
 import com.ts10.inspector.vehicle.obd.Obd2Client
 import java.time.Instant
 import java.time.LocalDate
@@ -77,6 +78,21 @@ internal fun EnergySection(layout: LauncherLayout, width: Float, height: Float) 
             MetricRow(stringResource(R.string.energy_calibration), stringResource(R.string.energy_calibration_points, fuel.calibrationPointCount), stringResource(R.string.energy_calibration_hint), layout)
             MetricRow(stringResource(R.string.energy_estimated_range), fuel.rangeKm?.let { formats.distanceText(it, 0) } ?: stringResource(R.string.common_pending), stringResource(R.string.energy_range_source), layout)
             MetricRow(stringResource(R.string.energy_average_consumption), formats.consumptionText(fuel.averageLitersPer100Km).let { if (formats.imperial) it else "$it km" }, formats.unitText(stringResource(R.string.energy_learned_km, formats.distance(fuel.learnedDistanceKm))), layout)
+            MetricRow(
+                stringResource(R.string.energy_tank_consumption),
+                fuel.tankLitersPer100Km?.let { value -> formats.consumptionText(value).let { if (formats.imperial) it else "$it km" } }
+                    ?: stringResource(R.string.common_pending),
+                stringResource(R.string.energy_tank_consumption_hint),
+                layout,
+            )
+            fuel.burntSinceFullLiters?.let { burnt ->
+                MetricRow(
+                    stringResource(R.string.energy_burnt_since_full),
+                    String.format(Locale.getDefault(), "%.1f L", burnt),
+                    stringResource(R.string.fuelsrc_counter),
+                    layout,
+                )
+            }
             MetricRow(stringResource(R.string.energy_sender_state), if (fuel.senderFaultSuspected) stringResource(R.string.energy_sender_bad) else stringResource(R.string.energy_sender_ok), if (fuel.senderFaultSuspected) stringResource(R.string.energy_sender_bad_hint) else stringResource(R.string.energy_sender_ok_hint), layout)
             MetricRow(
                 stringResource(R.string.energy_reserve),
@@ -87,7 +103,7 @@ internal fun EnergySection(layout: LauncherLayout, width: Float, height: Float) 
             fuel.lastRefuelLiters?.let { liters ->
                 MetricRow(
                     stringResource(R.string.energy_last_refuel),
-                    String.format(Locale.getDefault(), "%.1f L", liters),
+                    String.format(Locale.getDefault(), "%.2f L", liters),
                     if (fuel.lastRefuelWasFull) stringResource(R.string.energy_full_fill) else stringResource(R.string.energy_partial_fill),
                     layout,
                 )
@@ -110,7 +126,7 @@ internal fun EnergySection(layout: LauncherLayout, width: Float, height: Float) 
                     MetricRow(
                         formats.date(date, shortYear = true),
                         entry.pricePerLiter?.let { String.format(Locale.getDefault(), "%.3f EUR/L", it) } ?: stringResource(R.string.energy_no_price),
-                        String.format(Locale.getDefault(), "%.1f L%s", entry.liters, entry.stationName?.let { " · $it" }.orEmpty()),
+                        String.format(Locale.getDefault(), "%.2f L%s", entry.liters, entry.stationName?.let { " · $it" }.orEmpty()),
                         layout,
                     )
                 }
@@ -174,15 +190,34 @@ internal fun RefuelRegistration(layout: LauncherLayout) {
     val tracking by FuelTrackingRepository.state.collectAsStateWithLifecycle()
     val pending = tracking.pendingRefuel
     var editing by remember { mutableStateOf(false) }
+    var correcting by remember { mutableStateOf(false) }
+    var amountText by remember { mutableStateOf("") }
+    var kmText by remember { mutableStateOf("") }
     var litersText by remember { mutableStateOf("") }
     var priceText by remember { mutableStateOf("") }
     var stationText by remember { mutableStateOf("") }
     var filledToFull by remember { mutableStateOf(true) }
     val liters = litersText.replace(',', '.').toFloatOrNull()
     val price = priceText.replace(',', '.').toFloatOrNull()
+    val lastRefuel = tracking.history.firstOrNull()
+    val km = kmText.replace(',', '.').toDoubleOrNull()
+    fun updateLitersFromAmount() {
+        litersFromAmount(amountText.replace(',', '.').toFloatOrNull(), priceText.replace(',', '.').toFloatOrNull())
+            ?.let { litersText = String.format(Locale.US, "%.2f", it) }
+    }
+    fun closeForm() {
+        editing = false
+        correcting = false
+        litersText = ""
+        priceText = ""
+        stationText = ""
+        amountText = ""
+        kmText = ""
+    }
     LaunchedEffect(pending?.detectedAtMillis, pending?.station) {
         if (pending != null) {
             editing = true
+            correcting = false
             litersText = String.format(Locale.US, "%.1f", pending.estimatedLiters)
             pending.station?.let { station ->
                 stationText = station.name
@@ -197,17 +232,31 @@ internal fun RefuelRegistration(layout: LauncherLayout) {
             layout,
             true,
         ) { editing = true }
+        if (lastRefuel != null) {
+            ActionRow(
+                stringResource(R.string.energy_correct_refuel),
+                stringResource(R.string.energy_correct_refuel_hint),
+                layout,
+                true,
+            ) {
+                litersText = String.format(Locale.US, "%.2f", lastRefuel.liters)
+                priceText = lastRefuel.pricePerLiter?.let { String.format(Locale.US, "%.3f", it) }.orEmpty()
+                stationText = lastRefuel.stationName.orEmpty()
+                correcting = true
+                editing = true
+            }
+        }
         return
     }
 
     Text(
-        stringResource(R.string.energy_refuel_caps),
+        stringResource(if (correcting) R.string.energy_correct_refuel else R.string.energy_refuel_caps),
         color = colors.primary,
         fontSize = layout.sp(9),
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(bottom = layout.dp(4)),
     )
-    if (pending != null) {
+    if (pending != null && !correcting) {
         Text(
             stringResource(R.string.energy_auto_detected, String.format(Locale.getDefault(), "%.1f L", pending.estimatedLiters)) +
                 when {
@@ -225,6 +274,7 @@ internal fun RefuelRegistration(layout: LauncherLayout) {
         onValueChange = { value ->
             if (value.length <= 5 && value.all { it.isDigit() || it == ',' || it == '.' }) {
                 litersText = value
+                amountText = ""
             }
         },
         label = { Text(stringResource(R.string.fuel_litres_added)) },
@@ -243,7 +293,10 @@ internal fun RefuelRegistration(layout: LauncherLayout) {
     OutlinedTextField(
         value = priceText,
         onValueChange = { value ->
-            if (value.length <= 6 && value.all { it.isDigit() || it == ',' || it == '.' }) priceText = value
+            if (value.length <= 6 && value.all { it.isDigit() || it == ',' || it == '.' }) {
+                priceText = value
+                updateLitersFromAmount()
+            }
         },
         label = { Text(stringResource(R.string.energy_price_per_litre)) },
         suffix = { Text("EUR/L") },
@@ -251,12 +304,41 @@ internal fun RefuelRegistration(layout: LauncherLayout) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
     )
-    ToggleRow(
-        stringResource(R.string.energy_full_fill),
-        stringResource(R.string.energy_full_fill_hint),
-        filledToFull,
-        layout,
-    ) { filledToFull = it }
+    OutlinedTextField(
+        value = amountText,
+        onValueChange = { value ->
+            if (value.length <= 6 && value.all { it.isDigit() || it == ',' || it == '.' }) {
+                amountText = value
+                updateLitersFromAmount()
+            }
+        },
+        label = { Text(stringResource(R.string.energy_amount_paid)) },
+        suffix = { Text("EUR") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (if (correcting) lastRefuel?.filledToFull == true else filledToFull) {
+        OutlinedTextField(
+            value = kmText,
+            onValueChange = { value ->
+                if (value.length <= 6 && value.all { it.isDigit() || it == ',' || it == '.' }) kmText = value
+            },
+            label = { Text(stringResource(R.string.energy_km_since_full)) },
+            suffix = { Text("km") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (!correcting) {
+        ToggleRow(
+            stringResource(R.string.energy_full_fill),
+            stringResource(R.string.energy_full_fill_hint),
+            filledToFull,
+            layout,
+        ) { filledToFull = it }
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(layout.dp(8)),
         modifier = Modifier.fillMaxWidth(),
@@ -269,11 +351,9 @@ internal fun RefuelRegistration(layout: LauncherLayout) {
             modifier = Modifier
                 .weight(1f)
                 .clickable {
-                    editing = false
-                    litersText = ""
-                    priceText = ""
-                    stationText = ""
-                    if (pending != null) FuelTrackingRepository.dismissPending()
+                    val dismissPending = pending != null && !correcting
+                    closeForm()
+                    if (dismissPending) FuelTrackingRepository.dismissPending()
                 }
                 .padding(vertical = layout.dp(9)),
         )
@@ -285,12 +365,12 @@ internal fun RefuelRegistration(layout: LauncherLayout) {
             modifier = Modifier
                 .weight(1f)
                 .clickable(enabled = liters != null && liters > 0f && (price == null || price > 0f)) {
-                    if (FuelTrackingRepository.recordRefuel(liters!!, filledToFull, price, stationText)) {
-                        editing = false
-                        litersText = ""
-                        priceText = ""
-                        stationText = ""
+                    val saved = if (correcting) {
+                        FuelTrackingRepository.correctLastRefuel(liters!!, price, stationText, km)
+                    } else {
+                        FuelTrackingRepository.recordRefuel(liters!!, filledToFull, price, stationText, km)
                     }
+                    if (saved) closeForm()
                 }
                 .padding(vertical = layout.dp(9)),
         )

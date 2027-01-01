@@ -18,6 +18,7 @@ import com.ts10.inspector.AppVersion
 import com.ts10.inspector.BuildConfig
 import com.ts10.inspector.diagnostics.TelemetryLog
 import com.ts10.inspector.launcher.LauncherRuntime
+import com.ts10.inspector.launcher.LauncherStore
 import com.ts10.inspector.panel.openExclusiveSystemScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -282,10 +283,11 @@ internal object LauncherUpdateManager {
         if (parkedInstallJob?.isActive == true) return
         parkedInstallJob = scope.launch {
             // Nunca se interrumpe la conducción con el diálogo de instalación.
+            // Sin contacto tampoco: nadie puede aceptarlo y la ROM mata el proceso a los segundos.
             while (true) {
                 LauncherRuntime.state.first { it.speedKmh == 0 }
                 delay(PARKED_BEFORE_INSTALL_MS)
-                if (LauncherRuntime.state.value.speedKmh == 0) break
+                if (LauncherStore.accessoryOn && LauncherRuntime.state.value.speedKmh == 0) break
             }
             if (mutableState.value.mode != UpdateMode.INSTALL) return@launch
             val file = downloadedFile(context) ?: return@launch

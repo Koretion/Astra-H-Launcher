@@ -27,6 +27,7 @@ import com.ts10.inspector.vehicle.BatteryMaintenancePreferences
 import com.ts10.inspector.vehicle.SpeedWarningController
 import com.ts10.inspector.vehicle.VehicleMileageTracker
 import com.ts10.inspector.vehicle.can.Esp32CanClient
+import com.ts10.inspector.vehicle.EngineCoolingMonitor
 import com.ts10.inspector.vehicle.fuel.FuelRangeEstimator
 import com.ts10.inspector.vehicle.fuel.FuelTrackingRepository
 import com.ts10.inspector.vehicle.obd.Obd2Client
@@ -90,6 +91,7 @@ object LauncherRuntime {
                     recoverLauncherAfterCarStartup(context.applicationContext)
                     VehicleTripTracker.onAccessoryOn()
                     VehicleMileageTracker.onAccessoryOn()
+                    FuelRangeEstimator.onTripStarted()
                     QfDiagnosticsRecorder.updateAccStatus("ACC_ON")
                     QfPopupPreferences.reapplyQfPopupPreferences(context.applicationContext)
                     LocationRuntime.startLocationUpdates()
@@ -164,6 +166,7 @@ object LauncherRuntime {
         VehicleTripTracker.start(context.applicationContext)
         TireMonitoringRepository.start(context.applicationContext)
         MediaListenerAccess.ensureConnected(context.applicationContext)
+        MediaListenerAccess.watch(context.applicationContext, LauncherStore.scope)
         OsmRoadContextProvider.start(context.applicationContext) { road ->
             LauncherStore.state.update { current ->
                 if (current.speedLimitKmh == road?.maxSpeedKmh) current
@@ -194,6 +197,7 @@ object LauncherRuntime {
         AndroidRootChecker.start(context.applicationContext, LauncherStore.scope)
         Obd2Client.start(context.applicationContext)
         VehicleStateFusion.observeObdSpeed()
+        EngineCoolingMonitor.start(LauncherStore.scope) { LauncherStore.state.value.speedKmh }
         GrabadoraHdAdasClient.start(context.applicationContext)
         GrabadoraHdCameraClient.start(context.applicationContext)
         com.ts10.inspector.update.LauncherUpdateManager.start(context.applicationContext)

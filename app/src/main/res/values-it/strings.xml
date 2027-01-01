@@ -351,6 +351,7 @@
     <string name="trips_distance">DISTANZA</string>
     <string name="trips_average">MEDIA</string>
     <string name="trips_consumption">CONSUMO</string>
+    <string name="trips_cost">COSTO</string>
     <string name="trips_back">‹ TORNA ALLA CRONOLOGIA</string>
     <string name="trips_driver">Conducente: %1$s</string>
     <string name="trips_average_speed">VELOCITÀ MEDIA</string>
@@ -847,6 +848,7 @@
     <string name="fuelsrc_unconfirmed">Nessun livello confermato</string>
     <string name="fuelsrc_saved">Salvato</string>
     <string name="fuelsrc_hs">GMLAN-USB %1$s · stimato</string>
+    <string name="fuelsrc_counter">Contatore iniezione</string>
     <string name="fuelsrc_distance">Contachilometri e consumo · sensore incoerente</string>
     <string name="fuelsrc_refuel">Rifornimento registrato · stimato</string>
     <string name="comfort_outside_source">QF / meteo</string>
@@ -1075,4 +1077,20 @@
     <string name="settings_search_hint">Cerca nelle impostazioni</string>
     <string name="settings_search_results">%1$d risultati</string>
     <string name="settings_search_empty">Nessuna impostazione corrisponde a «%1$s»</string>
+    <string name="energy_amount_paid">Importo pagato (facoltativo)</string>
+    <string name="energy_km_since_full">Km dal pieno precedente (facoltativo)</string>
+    <string name="energy_correct_refuel">CORREGGI ULTIMO RIFORNIMENTO</string>
+    <string name="energy_correct_refuel_hint">Modifica litri, prezzo o distributore senza azzerare i contatori</string>
+    <string name="energy_tank_consumption">Consumo tra due pieni</string>
+    <string name="energy_tank_consumption_hint">Misurato alla pompa; usato per l\'autonomia</string>
+    <string name="energy_burnt_since_full">Consumato dal pieno</string>
+    <string name="cooling_system">Raffreddamento</string>
+    <string name="cooling_ok">Normale</string>
+    <string name="cooling_cold">Resta freddo</string>
+    <string name="cooling_hot">Surriscaldato</string>
+    <string name="cooling_hint">Avvisa se il motore si raffredda in marcia o si surriscalda</string>
+    <string name="cooling_cold_title">MOTORE FREDDO: %1$s</string>
+    <string name="cooling_cold_text">Non si scalda in marcia. Far controllare il termostato</string>
+    <string name="cooling_hot_title">MOTORE MOLTO CALDO: %1$s</string>
+    <string name="cooling_hot_text">Fermati in un luogo sicuro e spegni il motore. Non aprire il tappo a caldo</string>
 </resources>

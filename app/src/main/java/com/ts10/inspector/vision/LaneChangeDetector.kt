@@ -1,5 +1,6 @@
 package com.ts10.inspector.vision
 
+import com.ts10.inspector.vehicle.WheelYawReading
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan
@@ -19,6 +20,8 @@ internal data class LaneChangeSample(
     val lanesInTravelDirection: Int?,
     /** Curvatura OSM en la posición del coche (rad/m, izquierda positiva); null si no es fiable. */
     val roadCurvaturePerM: Float? = null,
+    /** Giro medido con las ruedas traseras desde la muestra anterior; null sin HS-CAN. */
+    val wheelYaw: WheelYawReading? = null,
 )
 
 /**
@@ -41,7 +44,9 @@ internal data class LaneChangeSample(
  * (2026-12-13) In a bend the wheel already holds the curve, so a change to the outside never
  * counter-steers past the straight-ahead baseline and the heading looks like a turn. The steering
  * the OSM curvature demands is subtracted first: both the S-shape and the heading are measured
- * against the road, not against a straight line. Every window ends
+ * against the road, not against a straight line.
+ * (2027-01-01) At road speed a change needs barely 2-4 deg of wheel and the 1.5 deg steps often hid
+ * it: [LaneOffsetTracker] confirms it from the lateral offset given by the rear wheels. Every window ends
  * in one `LANE_CHANGE` log line with all the evidence, so real drives can tune the thresholds.
  */
 internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
@@ -72,9 +77,13 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         var maxAbsHeadingDeg = 0f
         var maxAbsRoadSteerDeg = 0f
         var lastHeadingMs = startMs
+        var offset: LaneOffset? = null
+        /** La maniobra medida por las ruedas no puede empezar antes. */
+        var offsetFromMs = startMs - OFFSET_PRE_START_MS
         val turn: Boolean get() = maxAbsHeadingDeg > MAX_LANE_CHANGE_HEADING_DEG
     }
     private var episode: Episode? = null
+    private val offsetTracker = LaneOffsetTracker()
     private var lastCameraOffset: Float? = null
     private var lastCameraMs = 0L
     /** Lectura del volante en recta, aprendida a velocidad de carretera (sensor del Astra: ~+4.5). */
@@ -90,6 +99,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         steeringHistory.clear()
         episode = null
         lastCameraOffset = null
+        offsetTracker.reset()
     }
 
     fun update(sample: LaneChangeSample): Int {
@@ -103,6 +113,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
             steeringHistory.removeFirst()
         }
         val cameraOffset = cameraOffset(sample)
+        sample.wheelYaw?.let { offsetTracker.add(sample.nowMs, it.speedKmh, it.yawRateRadS) }
 
         val side = when {
             sample.leftIndicator && sample.rightIndicator -> 0 // Hazard lights never imply a change.
@@ -136,11 +147,16 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
 
         val steeringS = current.towardMs != null && current.counterMs != null
         val camera = current.cameraCrossing || (current.cameraExcursion && current.cameraRecentred)
-        if ((steeringS || camera) && !current.turn) {
+        if (!current.turn && sample.wheelYaw != null) {
+            current.offset = offsetTracker.detect(current.side, current.offsetFromMs)
+        }
+        if ((steeringS || camera || current.offset != null) && !current.turn) {
             close(current, sample, null)
             // A held indicator may cross several lanes: watch for the next one from here, against
             // the same straight-ahead steering and without replaying the manoeuvre just counted.
-            if (side != null && side != 0) episode = open(side, sample, carriedBaseline = current.baselineDeg)
+            if (side != null && side != 0) episode = open(side, sample, carriedBaseline = current.baselineDeg).also {
+                it.offsetFromMs = sample.nowMs
+            }
         } else if (sample.nowMs - current.lastIndicatorMs > CLOSE_AFTER_INDICATOR_MS) {
             close(current, sample, if (current.turn) "turn" else "no-confirmation")
         }
@@ -289,7 +305,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
             String.format(
                 Locale.US,
                 "decision=%s side=%s durationMs=%d speedKmh=%.0f minKmh=%.0f steering=%s baseline=%s " +
-                    "maxSteerDelta=%.1f maxHeading=%.0f roadSteer=%.1f toward=%s counter=%s camera=%s cameraFrames=%d lanes=%d fromRight=%d->%d",
+                    "maxSteerDelta=%.1f maxHeading=%.0f roadSteer=%.1f toward=%s counter=%s offset=%s camera=%s cameraFrames=%d lanes=%d fromRight=%d->%d",
                 if (reason == null) "commit" else "reject:$reason",
                 if (episode.side == LEFT) "left" else "right",
                 sample.nowMs - episode.startMs,
@@ -308,6 +324,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
                 episode.maxAbsRoadSteerDeg,
                 episode.towardMs?.let { "+${it - episode.startMs}ms" } ?: "--",
                 episode.counterMs?.let { "+${it - episode.startMs}ms" } ?: "--",
+                episode.offset?.let { String.format(Locale.US, "%.1fm/%.1fdeg/%dms", it.meters, it.peakHeadingDeg, it.durationMs) } ?: "--",
                 when {
                     episode.cameraCrossing -> "crossing"
                     episode.cameraExcursion && episode.cameraRecentred -> "excursion-recentred"
@@ -331,6 +348,7 @@ internal class LaneChangeDetector(private val log: (String) -> Unit = {}) {
         const val BASELINE_FROM_MS = 300L
         const val BASELINE_TO_MS = 2_500L
         const val PRE_START_MS = 1_000L
+        const val OFFSET_PRE_START_MS = 1_200L
         const val CLOSE_AFTER_INDICATOR_MS = 4_000L
         /** Más recorrido en la ventana de la línea base indica que el volante aún se movía. */
         const val MAX_STEADY_SPAN_DEG = 10f

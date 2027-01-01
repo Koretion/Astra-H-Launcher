@@ -81,6 +81,8 @@ Decodificador: `can/SwCanVehicleDecoder.kt`.
 | `0x145` | `b5 & 0x02` (DLC 8) | 1 = regulando; se apaga al frenar o pisar el embrague | Control de crucero activo | Confirmado |
 | `0x135` | `BC 00 EA A1` / `7C 00 EA A1` (DLC 4) | Pulso de cierre / apertura | Orden del cierre centralizado | Confirmado |
 | `0x160` | `b1 = 0x10` / `0x40` | Abriendo / cerrando, según foros; en este coche solo se ha visto `01 00 9D 14`, una vez por log, y nunca con los interruptores de las puertas | Orden de elevalunas | No observado |
+| `0x130` | `b1..2` | `uint16`, unos 0,0305 ml por cuenta; empieza en 0 con el motor | Combustible inyectado | Provisional (contrastado con el MAF y dos llenos) |
+| `0x130` | `b0 & 0x02` / `b0 & 0x01` | Corte de inyección / contador no válido | Estado del contador | Provisional |
 | `0x175` | `b0 & 0x08` (tirar) o `& 0x20` (empujar) | 1 = activa | Palanca de luz larga | Confirmado |
 | `0x175` | `b1` | `00` parado, `A0`/`B0`/`D0` velocidad 1/2/3, `AA` lavado | Limpiaparabrisas | Confirmado |
 | `0x190` | `b2..4` | `uint24 / 64` km | Cuentakilómetros (respaldo de HS `0x4A0`) | Confirmado |
@@ -121,7 +123,6 @@ comparten material, así que una coincidencia entre ellas no cuenta como validac
 | MS | `0x68C` | Nivel de combustible estimado |
 | MS | `0x6C1` | Texto de la radio en el display (ISO-TP) |
 | SW | `0x108` | Velocidad y RPM |
-| SW | `0x130` | Contador de combustible inyectado (escala según motor) |
 | SW | `0x145` | Refrigerante, `b3 − 40` |
 | HS | `0x300` `b4 & 0xA0` | Control de crucero activo (misma señal que SW `0x145`) |
 | SW | `0x170` | Posición de la llave |
